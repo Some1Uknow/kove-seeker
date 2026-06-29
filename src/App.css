@@ -805,7 +805,8 @@ p {
 }
 
 .waitlist-message {
-  flex: 0 0 100%;
+  flex: none;
+  width: 100%;
   color: var(--app-muted);
   font-size: 12px;
   text-align: left;
@@ -3376,6 +3377,10 @@ p {
 }
 
 @media (max-width: 640px) {
+  :root {
+    --mobile-gutter: 20px;
+  }
+
   html,
   body {
     overflow-x: hidden;
@@ -3389,10 +3394,10 @@ p {
     top: 8px;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    width: min(100% - 20px, 520px);
+    width: calc(100% - 24px);
     min-height: 46px;
     margin-top: 8px;
-    padding: 7px 8px 7px 12px;
+    padding: 7px 8px 7px 14px;
     border-radius: 14px;
   }
 
@@ -3421,10 +3426,10 @@ p {
   }
 
   .hero-section {
-    width: min(100% - 24px, 520px);
+    width: 100%;
     min-height: auto;
     gap: 28px;
-    padding: 42px 0 36px;
+    padding: 46px var(--mobile-gutter) 40px;
   }
 
   .hero-copy h1 {
@@ -3462,18 +3467,23 @@ p {
     min-height: 46px;
   }
 
+  .waitlist-form input {
+    padding-inline: 16px;
+  }
+
   .waitlist-message {
     line-height: 1.35;
   }
 
   .hero-phone-wrap {
-    width: 100%;
+    width: calc(100% + 16px);
+    margin-inline: -8px;
     overflow: visible;
   }
 
   .hero-phone {
-    width: min(100%, 350px);
-    height: 610px;
+    width: min(100%, 356px);
+    height: 660px;
     border-radius: 38px;
     padding: 10px;
   }
@@ -3491,9 +3501,28 @@ p {
   .any-rwa-section,
   .app-previews-section,
   .waitlist-section {
-    width: min(100% - 24px, 520px);
+    width: 100%;
     margin-top: 44px;
-    padding: 44px 0;
+    padding: 48px var(--mobile-gutter);
+  }
+
+  .market-tape,
+  .content-section {
+    width: 100%;
+    padding-inline: var(--mobile-gutter);
+  }
+
+  .market-tape {
+    margin-top: 6px;
+  }
+
+  .routing-heading,
+  .section-heading,
+  .app-previews-section > h2,
+  .app-previews-section > p,
+  .waitlist-section > h2,
+  .waitlist-section > p {
+    max-width: 100%;
   }
 
   .app-previews-section {
@@ -3501,7 +3530,8 @@ p {
   }
 
   .mini-phone-grid {
-    width: 100%;
+    width: calc(100% + 16px);
+    margin-inline: -8px;
     gap: 28px;
   }
 
@@ -3510,13 +3540,13 @@ p {
   }
 
   .mini-phone {
-    width: min(100%, 360px);
-    height: 660px;
+    width: min(100%, 356px);
+    height: 700px;
   }
 
   .landing-footer {
     gap: 12px;
-    padding: 22px 20px;
+    padding: 24px var(--mobile-gutter);
   }
 }
 
@@ -3526,11 +3556,12 @@ p {
   }
 
   .hero-phone {
-    height: 590px;
+    width: min(100%, 348px);
+    height: 650px;
   }
 
   .mini-phone {
-    width: min(100%, 346px);
-    height: 640px;
+    width: min(100%, 348px);
+    height: 690px;
   }
 }

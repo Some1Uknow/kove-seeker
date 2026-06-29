@@ -211,12 +211,6 @@ function WaitlistForm({
 
 function LandingPage() {
   const { count, setCount } = useWaitlistCount()
-  const stats = [
-    ["$3.1B", "RWA liquidity tracked"],
-    ["290K+", "active holders"],
-    ["<1s", "Solana settlement"],
-    ["0.15%", "routing fee"],
-  ]
 
   return (
     <PageFrame>
@@ -261,15 +255,6 @@ function LandingPage() {
               </div>
             ))}
           </Marquee>
-        </section>
-
-        <section className="stat-strip">
-          {stats.map(([value, label]) => (
-            <div key={label}>
-              <strong>{value}</strong>
-              <span>{label}</span>
-            </div>
-          ))}
         </section>
 
         <RoutingEngineSection />

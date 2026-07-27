@@ -1,0 +1,65 @@
+import { PublicKey } from "@solana/web3.js"
+import { findStock } from "./_trading/catalog.js"
+import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder, quoteSingle } from "./_trading/providers.js"
+import { createStoredOrder, listStoredOrders, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
+
+const hardRestricted = new Set(["US", "GB", "CA", "AU"])
+
+function validAddress(value) {
+  try { return new PublicKey(value).toBase58() === value } catch { return false }
+}
+
+function assertEligibility(countryCode, mode) {
+  if (!/^[A-Z]{2}$/.test(countryCode)) throw new Error("A valid two-letter country code is required")
+  if (hardRestricted.has(countryCode)) throw new Error("Tokenized-stock trading is not available in this jurisdiction")
+  if (mode === "fixture") return
+  if (process.env.TRADING_ENABLED !== "true") throw new Error("Live trading is disabled")
+  const allowed = new Set(String(process.env.ALLOWED_COUNTRY_CODES ?? "").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean))
+  if (!allowed.size || !allowed.has(countryCode)) throw new Error("This country is not enabled for the private beta")
+}
+
+async function createOrder(request, response) {
+  const candidate = request.body?.candidate
+  const walletAddress = String(request.body?.walletAddress ?? "")
+  const countryCode = String(request.body?.countryCode ?? "").trim().toUpperCase()
+  if (!candidate?.assetId || !candidate?.variantId || !candidate?.venue) return response.status(400).json({ error: "A quote candidate is required" })
+  if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
+  const { stock, mode } = await findStock(candidate.assetId)
+  if (!stock) return response.status(404).json({ error: "Stock not found" })
+  const variant = stock.variants.find((item) => item.id === candidate.variantId && item.mint === candidate.outputMint)
+  if (!variant) return response.status(400).json({ error: "Issuer variant no longer matches the catalog" })
+  try {
+    assertEligibility(countryCode, mode)
+    await storeEligibility(walletAddress, countryCode)
+    const inputAmountRaw = String(candidate.inputAmountRaw)
+    if (mode === "fixture" || candidate.adapterKind === "fixture" || variant.mint.startsWith("fixture-")) {
+      const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: candidate.scaledOutput, buildContext: { fixture: true } })
+      const confirmed = await updateStoredOrder(order.id, "confirmed", { signature: null })
+      return response.status(200).json({ order: confirmed, serializedTransactions: [], executionMode: "fixture" })
+    }
+    const fresh = await quoteSingle(stock, variant, candidate.venue, inputAmountRaw)
+    const deteriorationBps = ((Number(fresh.effectivePriceUsd) / Number(candidate.effectivePriceUsd)) - 1) * 10_000
+    if (deteriorationBps > 25) return response.status(409).json({ error: "Price moved by more than 0.25%. Review a fresh quote." })
+    const builders = { jupiter: buildJupiterOrder, raydium: buildRaydiumOrder, orca: buildOrcaOrder }
+    const builder = builders[candidate.venue]
+    if (!builder) return response.status(400).json({ error: "Selected venue cannot build transactions" })
+    const built = await builder(variant, inputAmountRaw, walletAddress)
+    const messageHashes = built.serializedTransactions.map(transactionMessageHash)
+    const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: fresh.scaledOutput, buildContext: { ...built.providerContext, executionMode: built.executionMode, messageHashes } })
+    return response.status(200).json({ order, serializedTransactions: built.serializedTransactions, executionMode: built.executionMode })
+  } catch (error) {
+    console.error("order create error", error)
+    return response.status(400).json({ error: error instanceof Error ? error.message : "Could not create order" })
+  }
+}
+
+export default async function handler(request, response) {
+  if (request.method === "GET") {
+    const walletAddress = String(request.query?.walletAddress ?? "")
+    if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
+    return response.status(200).json({ orders: await listStoredOrders(walletAddress) })
+  }
+  if (request.method === "POST") return createOrder(request, response)
+  response.setHeader("Allow", "GET, POST")
+  return response.status(405).json({ error: "Method not allowed" })
+}

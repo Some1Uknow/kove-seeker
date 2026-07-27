@@ -1,5 +1,7 @@
 # React + TypeScript + Vite
 
+The repository now also contains the Android-first Kove Stocks prototype in `apps/mobile`. It preserves this Vite marketing site and talks to the shared `/api` serverless backend for catalog discovery, issuer/venue quote comparison, holdings, and orders. See `apps/mobile/README.md` for Mac, emulator, and physical-device testing instructions.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

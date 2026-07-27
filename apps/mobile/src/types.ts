@@ -1,0 +1,103 @@
+export type AppSection = "stocks" | "gold" | "yield"
+export type StocksTab = "explore" | "holdings" | "orders"
+
+export type StockVariant = {
+  id: string
+  issuer: "xstocks" | "ondo" | string
+  issuerLabel: string
+  symbol: string
+  mint: string
+  decimals: number
+  multiplier: string
+  tokenProgram: "spl-token" | "token-2022"
+  stockVariantTier?: "share_redeemable" | "cash_redeemable" | "not_redeemable"
+}
+
+export type Stock = {
+  assetId: string
+  ticker: string
+  name: string
+  logoUrl?: string | null
+  price: number
+  change24h: number
+  sparkline: number[]
+  variants: StockVariant[]
+}
+
+export type QuoteCandidate = {
+  id: string
+  assetId: string
+  variantId: string
+  issuer: string
+  issuerLabel: string
+  symbol: string
+  outputMint: string
+  venue: "jupiter" | "raydium" | "orca" | string
+  venueLabel: string
+  routeLabel: string
+  adapterKind: "meta" | "direct" | "venue_isolated" | "fixture"
+  inputAmountRaw: string
+  outputAmountRaw: string
+  scaledOutput: string
+  effectivePriceUsd: string
+  minOutputRaw: string
+  priceImpactBps: number
+  estimatedNetworkFeeUsd: string
+  expiresAt: string
+  executable: boolean
+}
+
+export type QuoteResponse = {
+  quoteId: string
+  assetId: string
+  inputAmountUsdc: string
+  winnerId: string | null
+  candidates: QuoteCandidate[]
+  sourcesChecked: string[]
+  warnings: string[]
+  expiresAt: string
+  mode: "live" | "fixture"
+}
+
+export type HoldingVariant = {
+  variantId: string
+  issuerLabel: string
+  symbol: string
+  rawAmount: string
+  scaledAmount: string
+  valueUsd: number
+  averageCostUsd: number | null
+}
+
+export type Holding = {
+  assetId: string
+  ticker: string
+  name: string
+  valueUsd: number
+  change24h: number
+  variants: HoldingVariant[]
+}
+
+export type OrderStatus =
+  | "awaiting_signature"
+  | "submitted"
+  | "confirmed"
+  | "failed"
+  | "expired"
+  | "cancelled"
+
+export type Order = {
+  id: string
+  assetId: string
+  ticker: string
+  name: string
+  issuerLabel: string
+  symbol: string
+  venueLabel: string
+  inputAmountUsdc: string
+  scaledOutput: string
+  status: OrderStatus
+  signature?: string | null
+  createdAt: string
+  errorMessage?: string | null
+}

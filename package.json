@@ -7,14 +7,20 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "db:migrate:waitlist": "node scripts/migrate-waitlist.mjs",
+    "db:migrate:trading": "node scripts/migrate-trading.mjs",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mobile:start": "pnpm --dir apps/mobile start",
+    "mobile:android": "pnpm --dir apps/mobile android",
+    "mobile:typecheck": "pnpm --dir apps/mobile typecheck",
+    "test:trading": "node --test tests/trading.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.9",
     "@solana/wallet-adapter-react": "^0.15.39",
     "@solana/wallet-adapter-react-ui": "^0.9.39",
     "@solana/wallet-adapter-wallets": "^0.19.38",
+    "@solana/spl-token": "^0.4.14",
     "@solana/web3.js": "^1.98.4",
     "@tailwindcss/vite": "^4.3.1",
     "bs58": "^6.0.0",

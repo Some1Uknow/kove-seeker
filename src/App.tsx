@@ -1140,7 +1140,7 @@ const multiSwapAssets: MultiSwapAsset[] = [
   { symbol: "XAUm", name: "Matrixdock Gold", category: "Metals", price: 3281.2, logoUrl: "https://assets.coingecko.com/coins/images/35318/large/matrixdock.png" },
   { symbol: "XAUT", name: "Tether Gold", category: "Metals", price: 3279.8, logoUrl: "https://assets.coingecko.com/coins/images/10481/large/Tether_Gold.png" },
   { symbol: "syrupUSDC", name: "Maple USDC Yield", category: "Yield", price: 1.035, logoUrl: SYRUP_USDC_LOGO_URL },
-  { symbol: "USDY", name: "Ondo USDY", category: "Yield", price: 1.074, logoUrl: "https://assets.coingecko.com/coins/images/31700/large/usdy.png" },
+  { symbol: "USDY", name: "Ondo USDY", category: "Yield", price: 1.074, logoUrl: "https://static1.tokenterminal.com//ondo/products/usdy/logo.png" },
   { symbol: "NYC-PERP", name: "NYC Real Estate", category: "Real estate", price: 1.023, logoUrl: "https://cdn-icons-png.flaticon.com/512/1787/1787109.png" },
   { symbol: "LA-PERP", name: "LA Real Estate", category: "Real estate", price: 0.992, logoUrl: "https://cdn-icons-png.flaticon.com/512/619/619153.png" },
   { symbol: "bIB01", name: "Backed Treasury Bond", category: "Bonds", price: 112.44, logoUrl: "https://assets.coingecko.com/coins/images/31880/large/backed.png" },

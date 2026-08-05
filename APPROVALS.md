@@ -164,7 +164,9 @@ use tokens"), Yahoo was tried first then dropped:
   `/api/stocks` and `/api/stocks/:id/detail` (same URL, no client change).
 
 **Before invites go out (needs YOU):**
-- Confirm the production domain for the site (og:image currently `https://kove.finance/og.png` — swap to the
-  real URL on first deploy).
-- Physical-device test of the MWA buy flow: `pnpm --dir apps/mobile release:android` (KOVE_DEV_CLIENT=0 build,
-  secure-store + backup-off included). Emulator is not the same as a real wallet app.
+- ✅ **Domain CONFIRMED 2026-08-06: kove.finance** — og:image `https://kove.finance/og.png` is correct as-is
+  (the placeholder was already the real domain). Waitlist stays by design — not launching yet.
+- ✅ **Launch order CONFIRMED: Seeker Dapp store first, then web.**
+- Physical-device test of the MWA buy flow: **no Seeker device available — emulator test planned for
+  2026-08-07 by the user** instead of a physical device. Treat as best-effort validation; a real-device
+  pass remains on the launch-day checklist (MWA on a physical wallet app can differ from emulator).

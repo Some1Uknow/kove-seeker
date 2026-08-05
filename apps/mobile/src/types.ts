@@ -43,6 +43,8 @@ export type QuoteCandidate = {
   minOutputRaw: string
   priceImpactBps: number
   estimatedNetworkFeeUsd: string
+  feeBps?: number
+  estimatedKoveFeeUsd?: number
   expiresAt: string
   executable: boolean
 }

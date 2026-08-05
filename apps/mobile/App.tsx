@@ -1,12 +1,13 @@
 import NetInfo from "@react-native-community/netinfo"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { StatusBar } from "expo-status-bar"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   AppState,
   Image,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
@@ -16,9 +17,14 @@ import {
   Switch,
   Text,
   TextInput,
+  UIManager,
   View,
 } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
+
+if (Platform.OS === "android" && UIManager?.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true)
+}
 
 import { createOrder, getHoldings, getOrders, getQuotes, getStocks, submitOrder } from "./src/api"
 import { colors } from "./src/theme"
@@ -109,7 +115,7 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
 }
 
 function RouteRow({ candidate, selected, best, onPress }: { candidate: QuoteCandidate; selected: boolean; best: boolean; onPress: () => void }) {
-  return <Pressable style={[styles.routeRow, selected && styles.routeRowSelected]} onPress={onPress}><View style={[styles.radio, selected && styles.radioSelected]}>{selected && <View style={styles.radioDot} />}</View><View style={{ flex: 1 }}><View style={styles.routeTitleLine}><Text style={styles.routeTitle}>{candidate.symbol} · {candidate.venueLabel}</Text>{best && <Text style={styles.bestBadge}>BEST</Text>}</View><Text style={styles.routeMeta}>{candidate.issuerLabel} · {candidate.routeLabel}</Text></View><View style={{ alignItems: "flex-end" }}><Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text><Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text></View></Pressable>
+  return <Pressable style={[styles.routeRow, selected && styles.routeRowSelected]} onPress={onPress}><View style={[styles.radio, selected && styles.radioSelected]}>{selected && <View style={styles.radioDot} />}</View><View style={{ flex: 1 }}><View style={styles.routeTitleLine}><Text style={styles.routeTitle}>{candidate.symbol} · {candidate.venueLabel}</Text>{best && <Text style={styles.bestBadge}>BEST</Text>}</View><Text style={styles.routeMeta}>{candidate.issuerLabel} · {candidate.routeLabel}{candidate.feeBps ? ` · Kove fee ${(candidate.feeBps / 100).toFixed(2)}%` : ""}</Text></View><View style={{ alignItems: "flex-end" }}><Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text><Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text></View></Pressable>
 }
 
 function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; visible: boolean; onClose: () => void; onOrderComplete: (order: Order) => void }) {
@@ -126,11 +132,31 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   useEffect(() => { if (visible) { setStage("amount"); setQuote(null); setSelectedId(null); setError(null); AsyncStorage.getItem("kove_country_code").then((saved) => saved && setCountryCode(saved)) } }, [visible, stock.assetId])
   const selected = quote?.candidates.find((candidate) => candidate.id === selectedId) ?? null
 
-  const fetchQuotes = useCallback(async () => {
+  const refreshingRef = useRef(false)
+  const fetchQuotes = useCallback(async (preserveSelection = false) => {
+    if (refreshingRef.current) return
     if (!Number.isFinite(Number(amount)) || Number(amount) < 1) return setError("Enter at least 1 USDC")
+    refreshingRef.current = true
     setLoading(true); setError(null)
-    try { const next = await getQuotes(stock, amount, address); setQuote(next); setSelectedId(next.winnerId); setStage("routes") } catch (nextError) { setError(userError(nextError)) } finally { setLoading(false) }
+    try {
+      const next = await getQuotes(stock, amount, address)
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
+      setQuote(next)
+      setSelectedId((current) => (preserveSelection && current && next.candidates.some((candidate) => candidate.id === current)) ? current : next.winnerId)
+      setStage("routes")
+    } catch (nextError) {
+      if (!preserveSelection) setError(userError(nextError))
+    } finally {
+      refreshingRef.current = false
+      setLoading(false)
+    }
   }, [address, amount, stock])
+
+  useEffect(() => {
+    if (stage !== "routes") return
+    const interval = setInterval(() => { fetchQuotes(true) }, 1200)
+    return () => clearInterval(interval)
+  }, [stage, fetchQuotes])
 
   const execute = useCallback(async () => {
     if (!selected) return
@@ -150,9 +176,9 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   }, [address, connect, countryCode, eligible, onOrderComplete, selected, signTransactions])
 
   return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}><SafeAreaView style={styles.buyPage}><View style={styles.buyHeader}><Pressable onPress={stage === "amount" ? onClose : () => setStage(stage === "review" ? "routes" : "amount")}><Text style={styles.backButton}>‹</Text></Pressable><Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : `Buy ${stock.ticker}`}</Text><Pressable onPress={onClose}><Text style={styles.closeButton}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
-    {stage === "amount" && <><View style={styles.buyStockIdentity}><StockMark stock={stock} size={52} /><View><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{stock.variants.length} issuer variants compared</Text></View></View><View style={styles.amountCard}><Text style={styles.mutedLabel}>You pay</Text><View style={styles.amountLine}><Text style={styles.currencySign}>$</Text><TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} selectTextOnFocus /><Text style={styles.usdcPill}>USDC</Text></View><Text style={styles.amountHint}>Minimum 1 USDC · Market buy</Text></View><View style={styles.compareExplainer}><Text style={styles.compareIcon}>↗</Text><View style={{ flex: 1 }}><Text style={styles.compareTitle}>Kove checks every combination</Text><Text style={styles.compareCopy}>{stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, Orca, and Titan.</Text></View></View><Pressable style={[styles.primaryButton, loading && styles.buttonDisabled]} onPress={fetchQuotes} disabled={loading}>{loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Find best quote</Text>}</Pressable></>}
-    {stage === "routes" && quote && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST QUOTE FOUND</Text><Text style={styles.bestSummaryValue}>{selected ? Number(selected.scaledOutput).toFixed(5) : "—"} shares</Text><Text style={styles.bestSummaryMeta}>for {money(amount)} · refreshes before signing</Text></View><View style={styles.routeSectionTitle}><Text style={styles.sectionTitle}>Compare routes</Text><Text style={styles.livePill}>{quote.mode === "live" ? "LIVE" : "DEMO"}</Text></View>{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} selected={candidate.id === selectedId} best={candidate.id === quote.winnerId} onPress={() => setSelectedId(candidate.id)} />)}{quote.warnings.map((warning) => <Text key={warning} style={styles.warningText}>{warning}</Text>)}<Pressable style={styles.primaryButton} onPress={() => setStage("review")}><Text style={styles.primaryButtonText}>Review order</Text></Pressable></>}
-    {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>≈ {money(selected.estimatedNetworkFeeUsd, 4)}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote route</Text><Text style={styles.reviewValue}>{selected.routeLabel}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Enter your two-letter country code. Trading is denied by default unless the launch allowlist permits your country.</Text><TextInput value={countryCode} onChangeText={setCountryCode} placeholder="IN" autoCapitalize="characters" maxLength={2} style={styles.countryInput} /><View style={styles.switchRow}><Text style={styles.switchCopy}>I am not a US person and understand this is a tokenized issuer product, not the underlying registered share.</Text><Switch value={eligible} onValueChange={setEligible} trackColor={{ true: colors.green }} /></View></View><Pressable style={[styles.primaryButton, (loading || stage === "signing") && styles.buttonDisabled]} onPress={execute} disabled={loading || stage === "signing"}>{stage === "signing" ? <View style={styles.signingLine}><ActivityIndicator color={colors.white} /><Text style={styles.primaryButtonText}>Confirm in wallet…</Text></View> : <Text style={styles.primaryButtonText}>{address ? "Confirm and sign" : "Connect wallet and buy"}</Text>}</Pressable></>}
+    {stage === "amount" && <><View style={styles.buyStockIdentity}><StockMark stock={stock} size={52} /><View><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{stock.variants.length} issuer variants compared</Text></View></View><View style={styles.amountCard}><Text style={styles.mutedLabel}>You pay</Text><View style={styles.amountLine}><Text style={styles.currencySign}>$</Text><TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} selectTextOnFocus /><Text style={styles.usdcPill}>USDC</Text></View><Text style={styles.amountHint}>Minimum 1 USDC · Market buy</Text></View><View style={styles.compareExplainer}><Text style={styles.compareIcon}>↗</Text><View style={{ flex: 1 }}><Text style={styles.compareTitle}>Kove checks every combination</Text><Text style={styles.compareCopy}>{stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, Orca, and Titan.</Text></View></View><Pressable style={[styles.primaryButton, loading && styles.buttonDisabled]} onPress={() => fetchQuotes()} disabled={loading}>{loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Find best quote</Text>}</Pressable></>}
+    {stage === "routes" && quote && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST QUOTE FOUND</Text><Text style={styles.bestSummaryValue}>{selected ? Number(selected.scaledOutput).toFixed(5) : "—"} shares</Text><Text style={styles.bestSummaryMeta}>for {money(amount)} · refreshes before signing</Text></View><View style={styles.routeSectionTitle}><Text style={styles.sectionTitle}>Compare routes</Text><Text style={styles.livePill}>{quote.mode === "live" ? "LIVE" : "DEMO"}</Text></View>{loading && <Text style={styles.updatingText}>Updating every second…</Text>}{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} selected={candidate.id === selectedId} best={candidate.id === quote.winnerId} onPress={() => setSelectedId(candidate.id)} />)}{quote.warnings.map((warning) => <Text key={warning} style={styles.warningText}>{warning}</Text>)}<Pressable style={styles.primaryButton} onPress={() => setStage("review")}><Text style={styles.primaryButtonText}>Review order</Text></Pressable></>}
+    {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>≈ {money(selected.estimatedNetworkFeeUsd, 4)}</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Kove fee</Text><Text style={styles.reviewValue}>{selected.feeBps ? `≈ ${money(selected.estimatedKoveFeeUsd ?? 0, 4)} (${(selected.feeBps / 100).toFixed(2)}%)` : "—"}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote route</Text><Text style={styles.reviewValue}>{selected.routeLabel}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Enter your two-letter country code. Trading is denied by default unless the launch allowlist permits your country.</Text><TextInput value={countryCode} onChangeText={setCountryCode} placeholder="IN" autoCapitalize="characters" maxLength={2} style={styles.countryInput} /><View style={styles.switchRow}><Text style={styles.switchCopy}>I am not a US person and understand this is a tokenized issuer product, not the underlying registered share.</Text><Switch value={eligible} onValueChange={setEligible} trackColor={{ true: colors.green }} /></View></View><Pressable style={[styles.primaryButton, (loading || stage === "signing") && styles.buttonDisabled]} onPress={execute} disabled={loading || stage === "signing"}>{stage === "signing" ? <View style={styles.signingLine}><ActivityIndicator color={colors.white} /><Text style={styles.primaryButtonText}>Confirm in wallet…</Text></View> : <Text style={styles.primaryButtonText}>{address ? "Confirm and sign" : "Connect wallet and buy"}</Text>}</Pressable></>}
     {stage === "success" && <View style={styles.successState}><View style={styles.successIcon}><Text style={styles.successIconText}>✓</Text></View><Text style={styles.successTitle}>Order submitted</Text><Text style={styles.successCopy}>Your purchase is now visible in Orders. Confirmed token balances will appear in Holdings.</Text><Pressable style={styles.primaryButton} onPress={onClose}><Text style={styles.primaryButtonText}>Done</Text></Pressable></View>}
     {error && <Text style={styles.errorBanner}>{error}</Text>}
   </ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
@@ -241,6 +267,8 @@ const styles = StyleSheet.create({
   marketKicker: { color: colors.green, fontSize: 10, fontWeight: "700", letterSpacing: 1.25 },
   marketTitle: { color: colors.text, fontSize: 35, lineHeight: 40, fontWeight: "700", letterSpacing: -1.45, marginTop: 10 },
   marketCopy: { color: colors.muted, fontSize: 14, lineHeight: 21, maxWidth: 335, marginTop: 12 },
+  warningText: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  updatingText: { color: colors.green, fontSize: 11, fontWeight: "700", marginTop: 6, marginBottom: 2 },
   quickActions: { flexDirection: "row", justifyContent: "space-between", marginBottom: 34 },
   quickAction: { alignItems: "center", width: "30%" },
   quickIcon: { width: 50, height: 50, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },

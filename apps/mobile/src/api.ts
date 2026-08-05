@@ -64,6 +64,8 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
         minOutputRaw: String(Math.floor(scaled * 0.995 * 10 ** variant.decimals)),
         priceImpactBps: 8 + venueIndex * 4 + variantIndex * 2,
         estimatedNetworkFeeUsd: "0.0012",
+        feeBps: 10,
+        estimatedKoveFeeUsd: Number((input * 0.001).toFixed(6)),
         expiresAt: expiry,
         executable: true,
       }

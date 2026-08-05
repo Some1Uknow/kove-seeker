@@ -7,6 +7,7 @@
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
+    "release:android": "KOVE_DEV_CLIENT=0 expo prebuild --platform android --clean && KOVE_DEV_CLIENT=0 expo run:android --variant release",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -16,7 +17,9 @@
     "@solana/web3.js": "^1.98.4",
     "buffer": "^6.0.3",
     "expo": "^57.0.8",
+    "expo-build-properties": "^57.0.8",
     "expo-dev-client": "^57.0.9",
+    "expo-secure-store": "^57.0.1",
     "expo-status-bar": "^57.0.0",
     "react": "19.2.3",
     "react-native": "^0.86.0",

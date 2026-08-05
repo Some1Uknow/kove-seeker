@@ -1,16 +1,13 @@
-// Kove mobile theme — Groww-inspired (design tokens extracted from groww.in live CSS).
 export const colors = {
-  background: "#FFFFFF",
+  background: "#F6F7F5",
   surface: "#FFFFFF",
-  text: "#44475B",
-  muted: "#7F8291",
-  border: "#E9E9EB",
-  soft: "#F5F5F6",
-  green: "#04B488",
-  greenSoft: "#E6F7F2",
-  red: "#D02C37",
-  black: "#1F2023",
+  text: "#171A18",
+  muted: "#717773",
+  border: "#E4E8E5",
+  soft: "#EFF2EF",
+  green: "#00A86B",
+  greenSoft: "#E3F7EE",
+  red: "#D84A4A",
+  black: "#171A18",
   white: "#FFFFFF",
 }
-
-export const radius = 8

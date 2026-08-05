@@ -109,15 +109,16 @@ export type Order = {
 
 export type ChartRange = "1D" | "1W" | "1M" | "1Y" | "5Y"
 
+// Token market stats (Tokens.xyz): these are the TOKEN's stats — not the
+// underlying equity's fundamentals (no P/E etc. exists for a tokenized stock).
 export type StockFinancials = {
   marketCapUsd: number
-  peRatio: number | null
-  dividendYieldPct: number | null
-  volume: number
-  avgVolume: number
-  week52High: number
-  week52Low: number
-  sector: string
+  fdvUsd: number | null
+  priceUsd: number
+  change24hPct: number | null
+  volume24hUsd: number
+  liquidityUsd: number | null
+  holders: number | null
 }
 
 export type NewsItem = {

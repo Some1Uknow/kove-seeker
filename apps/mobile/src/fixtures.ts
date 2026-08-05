@@ -222,9 +222,22 @@ type DetailSeed = {
   news: Omit<NewsItem, "id">[]
 }
 
+// Labeled demo values: plausible token-market stats (real apple ratio applied to price level).
+function tokenStats(priceUsd: number): StockFinancials {
+  return {
+    marketCapUsd: Math.round(priceUsd * 35_016),
+    fdvUsd: Math.round(priceUsd * 154_175),
+    priceUsd,
+    change24hPct: null,
+    volume24hUsd: Math.round(priceUsd * 675),
+    liquidityUsd: Math.round(priceUsd * 381),
+    holders: 15_061,
+  }
+}
+
 const detailSeeds: Record<string, DetailSeed> = {
   apple: {
-    financials: { marketCapUsd: 3_420_000_000_000, peRatio: 33.5, dividendYieldPct: 0.44, volume: 48_200_000, avgVolume: 52_100_000, week52High: 312.4, week52Low: 164.8, sector: "Consumer Electronics" },
+    financials: tokenStats(312.4),
     sentimentScore: 8, sentimentLabel: "Bullish",
     news: [
       { title: "Analysts lift Apple price targets after services revenue beats", source: "Bloomberg", minutesAgo: 34 },
@@ -233,7 +246,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   nvidia: {
-    financials: { marketCapUsd: 5_210_000_000_000, peRatio: 45.2, dividendYieldPct: 0.03, volume: 213_400_000, avgVolume: 228_700_000, week52High: 221.9, week52Low: 74.6, sector: "Semiconductors" },
+    financials: tokenStats(221.9),
     sentimentScore: 9, sentimentLabel: "Strongly Bullish",
     news: [
       { title: "Nvidia data-center backlog extends into next year", source: "Reuters", minutesAgo: 52 },
@@ -242,7 +255,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   tesla: {
-    financials: { marketCapUsd: 1_030_000_000_000, peRatio: 118.2, dividendYieldPct: null, volume: 92_300_000, avgVolume: 101_500_000, week52High: 331.2, week52Low: 138.9, sector: "Automotive" },
+    financials: tokenStats(331.2),
     sentimentScore: 3, sentimentLabel: "Bearish",
     news: [
       { title: "Tesla deliveries miss estimates, shares slip", source: "Bloomberg", minutesAgo: 75 },
@@ -251,7 +264,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   microsoft: {
-    financials: { marketCapUsd: 3_610_000_000_000, peRatio: 36.8, dividendYieldPct: 0.68, volume: 21_900_000, avgVolume: 23_400_000, week52High: 491.2, week52Low: 312.5, sector: "Software" },
+    financials: tokenStats(491.2),
     sentimentScore: 7, sentimentLabel: "Bullish",
     news: [
       { title: "Azure growth accelerates on AI workloads", source: "Reuters", minutesAgo: 41 },
@@ -260,7 +273,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   meta: {
-    financials: { marketCapUsd: 1_550_000_000_000, peRatio: 28.9, dividendYieldPct: 0.33, volume: 14_100_000, avgVolume: 15_800_000, week52High: 618.9, week52Low: 382.4, sector: "Internet Content" },
+    financials: tokenStats(618.9),
     sentimentScore: 7, sentimentLabel: "Bullish",
     news: [
       { title: "Meta ad pricing climbs on AI targeting", source: "Bloomberg", minutesAgo: 90 },
@@ -269,7 +282,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   mstr: {
-    financials: { marketCapUsd: 24_100_000_000, peRatio: 68.4, dividendYieldPct: null, volume: 9_200_000, avgVolume: 11_800_000, week52High: 101.5, week52Low: 54.2, sector: "Software / Bitcoin Treasury" },
+    financials: tokenStats(101.5),
     sentimentScore: 6, sentimentLabel: "Neutral",
     news: [
       { title: "MicroStrategy adds to bitcoin treasury position", source: "CoinDesk", minutesAgo: 120 },
@@ -278,7 +291,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   coin: {
-    financials: { marketCapUsd: 38_400_000_000, peRatio: 32.1, dividendYieldPct: null, volume: 11_300_000, avgVolume: 12_900_000, week52High: 162.8, week52Low: 94.3, sector: "Financial Exchanges" },
+    financials: tokenStats(162.8),
     sentimentScore: 6, sentimentLabel: "Neutral",
     news: [
       { title: "Crypto volumes rebound lifts Coinbase trading revenue", source: "Reuters", minutesAgo: 66 },
@@ -287,7 +300,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   amd: {
-    financials: { marketCapUsd: 790_000_000_000, peRatio: 41.3, dividendYieldPct: null, volume: 48_600_000, avgVolume: 52_300_000, week52High: 502.1, week52Low: 94.8, sector: "Semiconductors" },
+    financials: tokenStats(502.1),
     sentimentScore: 7, sentimentLabel: "Bullish",
     news: [
       { title: "AMD data-center share gains continue vs incumbents", source: "CNBC", minutesAgo: 55 },
@@ -296,7 +309,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   amzn: {
-    financials: { marketCapUsd: 2_850_000_000_000, peRatio: 34.2, dividendYieldPct: null, volume: 40_100_000, avgVolume: 43_600_000, week52High: 276.4, week52Low: 151.2, sector: "E-commerce / Cloud" },
+    financials: tokenStats(276.4),
     sentimentScore: 7, sentimentLabel: "Bullish",
     news: [
       { title: "AWS re-accelerates on AI infrastructure demand", source: "Reuters", minutesAgo: 44 },
@@ -305,7 +318,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   gld: {
-    financials: { marketCapUsd: 92_000_000_000, peRatio: null, dividendYieldPct: 0.0, volume: 8_400_000, avgVolume: 9_100_000, week52High: 396.8, week52Low: 302.1, sector: "Commodity ETF (Gold)" },
+    financials: tokenStats(396.8),
     sentimentScore: 6, sentimentLabel: "Neutral",
     news: [
       { title: "Gold holds gains as rate-cut bets firm", source: "Reuters", minutesAgo: 95 },
@@ -314,7 +327,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   googl: {
-    financials: { marketCapUsd: 2_900_000_000_000, peRatio: 24.6, dividendYieldPct: 0.42, volume: 26_400_000, avgVolume: 28_700_000, week52High: 366.9, week52Low: 148.7, sector: "Internet Content" },
+    financials: tokenStats(366.9),
     sentimentScore: 6, sentimentLabel: "Neutral",
     news: [
       { title: "Google cloud growth accelerates past 40%", source: "Reuters", minutesAgo: 62 },
@@ -323,7 +336,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   nflx: {
-    financials: { marketCapUsd: 315_000_000_000, peRatio: 38.5, dividendYieldPct: null, volume: 4_300_000, avgVolume: 4_800_000, week52High: 79.2, week52Low: 55.4, sector: "Entertainment" },
+    financials: tokenStats(79.2),
     sentimentScore: 6, sentimentLabel: "Neutral",
     news: [
       { title: "Netflix subscriber growth tops forecasts", source: "Bloomberg", minutesAgo: 48 },
@@ -332,7 +345,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   spy: {
-    financials: { marketCapUsd: 690_000_000_000, peRatio: null, dividendYieldPct: 1.21, volume: 62_500_000, avgVolume: 68_900_000, week52High: 774.1, week52Low: 461.3, sector: "Index ETF (S&P 500)" },
+    financials: tokenStats(774.1),
     sentimentScore: 7, sentimentLabel: "Bullish",
     news: [
       { title: "S&P 500 grinds higher as breadth improves", source: "Reuters", minutesAgo: 30 },
@@ -341,7 +354,7 @@ const detailSeeds: Record<string, DetailSeed> = {
     ],
   },
   uber: {
-    financials: { marketCapUsd: 140_000_000_000, peRatio: 22.1, dividendYieldPct: null, volume: 15_200_000, avgVolume: 17_400_000, week52High: 69.4, week52Low: 37.8, sector: "Ride-hailing / Delivery" },
+    financials: tokenStats(69.4),
     sentimentScore: 5, sentimentLabel: "Neutral",
     news: [
       { title: "Uber trips grow double digits despite competition", source: "Reuters", minutesAgo: 87 },
@@ -354,7 +367,7 @@ const detailSeeds: Record<string, DetailSeed> = {
 export const fixtureDetails: Record<string, StockDetailData> = Object.fromEntries(
   fixtureStocks.map((stock, index) => {
     const seed = detailSeeds[stock.assetId] ?? {
-      financials: { marketCapUsd: 50_000_000_000, peRatio: null, dividendYieldPct: null, volume: 5_000_000, avgVolume: 6_000_000, week52High: Number((stock.price * 1.4).toFixed(2)), week52Low: Number((stock.price * 0.6).toFixed(2)), sector: "Equity" },
+      financials: tokenStats(100),
       sentimentScore: 5,
       sentimentLabel: "Neutral",
       news: [

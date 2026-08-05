@@ -1,4 +1,4 @@
-import { getCatalog } from "./_trading/catalog.js"
+import { getCatalog } from "../_trading/catalog.js"
 
 export default async function handler(request, response) {
   if (request.method !== "GET") {

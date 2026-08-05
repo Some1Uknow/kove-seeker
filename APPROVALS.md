@@ -138,6 +138,29 @@ polling pauses while the user interacts · web stays monochrome (no DESIGN.md pi
 flaticon/wikimedia stock-company logos kept as asset-level brand marks (category-level visuals only were
 unified).
 
+## 14. H1 phase 2 — live stock detail via Tokens.xyz (2026-08-06)
+
+The deferred live-financials endpoint is now real. Per your call ("yahoo api might be deprecated just
+use tokens"), Yahoo was tried first then dropped:
+
+- **Yahoo rejected**: `v8/finance/chart` works keyless, but `quoteSummary` (market cap / P/E / dividend /
+  sector) now requires a crumb that is 429-rate-limited and absent from the quote page — the keyless flow
+  is dead in practice. No key exists for it either.
+- **Tokens.xyz (keyed, already wired in catalog.js) powers the detail endpoint**:
+  `GET /api/stocks/:assetId/detail` → live from `/v1/assets/:id/variants` (market cap, FDV, price,
+  24h change, 24h volume, liquidity, holders) + `/v1/assets/:id/ohlcv` (daily closes per range).
+  Live smoke test: 200 / source:live, AAPLx $10.78M cap, 15,061 holders, 5 real daily candles. ✅
+- **Contract change (mobile)**: the financials grid was equity fundamentals (P/E, dividend yield,
+  52W high/low) — Tokens.xyz doesn't provide those for tokens, and showing them would be fiction. The
+  grid is now **token market stats**: Market cap · FDV · 24h volume · Liquidity · Holders · 24h change.
+  Fixture data reshaped to the same shape (clearly labeled demo).
+- **Graceful degradation**: stats fail → 503 → mobile keeps its labeled fixture detail (demo chips);
+  a history range is empty → mobile falls back per-range to its fixture series (5Y is empty for young
+  tokens — real 5Y history doesn't exist on-chain yet).
+- Tests: **57/57** (12 new: tokens client + detail endpoint with mocked fetch, cache TTL, fail-closed).
+- Route restructure: `api/stocks.js` → `api/stocks/index.js` so Vercel can serve both
+  `/api/stocks` and `/api/stocks/:id/detail` (same URL, no client change).
+
 **Before invites go out (needs YOU):**
 - Confirm the production domain for the site (og:image currently `https://kove.finance/og.png` — swap to the
   real URL on first deploy).

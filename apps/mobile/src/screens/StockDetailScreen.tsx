@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native"
 import { getStockDetail } from "../api"
+import { fixtureDetailFor } from "../fixtures"
 import { colors, radius } from "../theme"
 import type { ChartRange, Stock, StockDetailData } from "../types"
 import { LineChart, StockMark, compactNumber, money } from "../components/ui"
@@ -92,7 +93,17 @@ export function StockDetailScreen({
     }
   }, [visible, stock])
 
-  const series = useMemo(() => detail?.history[range] ?? [], [detail, range])
+  const series = useMemo(() => {
+    const live = detail?.history[range] ?? []
+    if (live.length > 0) return live
+    return stock ? (fixtureDetailFor(stock).history[range] ?? []) : []
+  }, [detail, range, stock])
+
+  const calcHistory = useMemo(() => {
+    const live = detail?.history[calcPeriod] ?? []
+    if (live.length > 1) return live
+    return stock ? (fixtureDetailFor(stock).history[calcPeriod] ?? []) : []
+  }, [detail, calcPeriod, stock])
   const positive = useMemo(() => {
     if (series.length < 2) return (stock?.change24h ?? 0) >= 0
     const last = series[series.length - 1]!
@@ -102,13 +113,12 @@ export function StockDetailScreen({
 
   const calcResult = useMemo(() => {
     if (!detail || !Number.isFinite(Number(calcAmount)) || Number(calcAmount) < 0) return null
-    const history = detail.history[calcPeriod]
-    if (history.length < 2) return null
-    const last = history[history.length - 1]!
-    const first = history[0]!
+    if (calcHistory.length < 2) return null
+    const last = calcHistory[calcHistory.length - 1]!
+    const first = calcHistory[0]!
     const growth = last / first - 1
     return { invested: Number(calcAmount), value: Number(calcAmount) * (1 + growth), growth }
-  }, [detail, calcAmount, calcPeriod])
+  }, [detail, calcAmount, calcHistory])
 
   if (!stock) return null
 
@@ -116,11 +126,11 @@ export function StockDetailScreen({
   const stats = financials
     ? [
         { label: "Market cap", value: `$${compactNumber(financials.marketCapUsd)}` },
-        { label: "P/E ratio", value: financials.peRatio ? financials.peRatio.toFixed(1) : "—" },
-        { label: "Div. yield", value: financials.dividendYieldPct ? `${financials.dividendYieldPct.toFixed(2)}%` : "—" },
-        { label: "Volume", value: compactNumber(financials.volume) },
-        { label: "52W high", value: money(financials.week52High) },
-        { label: "52W low", value: money(financials.week52Low) },
+        { label: "FDV", value: financials.fdvUsd ? `$${compactNumber(financials.fdvUsd)}` : "—" },
+        { label: "24h volume", value: `$${compactNumber(financials.volume24hUsd)}` },
+        { label: "Liquidity", value: financials.liquidityUsd ? `$${compactNumber(financials.liquidityUsd)}` : "—" },
+        { label: "Holders", value: financials.holders ? compactNumber(financials.holders) : "—" },
+        { label: "24h change", value: financials.change24hPct != null ? `${financials.change24hPct >= 0 ? "+" : ""}${financials.change24hPct.toFixed(2)}%` : "—" },
       ]
     : []
 
@@ -170,7 +180,9 @@ export function StockDetailScreen({
 
           {detail && (
             <>
-              <SentimentMeter score={detail.sentiment.score} label={detail.sentiment.label} demo={detail.source === "fixture"} />
+              {detail.sentiment.label !== "—" && (
+                <SentimentMeter score={detail.sentiment.score} label={detail.sentiment.label} demo={detail.source === "fixture"} />
+              )}
 
               {stats.length > 0 && (
                 <View style={styles.section}>
@@ -222,33 +234,35 @@ export function StockDetailScreen({
                       </Text>
                       <Text style={styles.calcMeta}>
                         {calcResult.growth >= 0 ? "+" : ""}
-                        {(calcResult.growth * 100).toFixed(1)}% (fixture history)
+                        {(calcResult.growth * 100).toFixed(1)}% ({detail?.source === "live" ? "live history" : "fixture history"})
                       </Text>
                     </View>
                   )}
                 </View>
               </View>
 
-              <View style={styles.section}>
-                <View style={styles.sectionTitleRow}>
-                  <Text style={styles.cardTitle}>News</Text>
-                  {detail.source === "fixture" && <DemoChip />}
-                </View>
-                {detail.news.map((item) => (
-                  <View key={item.id} style={styles.newsRow}>
-                    <View style={styles.newsDot} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.newsTitle}>{item.title}</Text>
-                      <Text style={styles.newsMeta}>
-                        {item.source} · {timeAgo(item.minutesAgo)}
-                      </Text>
-                    </View>
+              {detail.news.length > 0 && (
+                <View style={styles.section}>
+                  <View style={styles.sectionTitleRow}>
+                    <Text style={styles.cardTitle}>News</Text>
+                    {detail.source === "fixture" && <DemoChip />}
                   </View>
-                ))}
-                {detail.source === "fixture" && (
-                  <Text style={styles.demoFootnote}>Financials, news, and sentiment are illustrative demo data until live market data is wired.</Text>
-                )}
-              </View>
+                  {detail.news.map((item) => (
+                    <View key={item.id} style={styles.newsRow}>
+                      <View style={styles.newsDot} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.newsTitle}>{item.title}</Text>
+                        <Text style={styles.newsMeta}>
+                          {item.source} · {timeAgo(item.minutesAgo)}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                  {detail.source === "fixture" && (
+                    <Text style={styles.demoFootnote}>Financials, news, and sentiment are illustrative demo data until live market data is wired.</Text>
+                  )}
+                </View>
+              )}
             </>
           )}
 

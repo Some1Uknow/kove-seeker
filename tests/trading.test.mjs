@@ -5,7 +5,7 @@ import { fixtureQuoteCandidates, fixtureStocks } from "../api/_trading/fixtures.
 import { deriveMultiplier, normalizeCandidate, rankCandidates, scaleRawAmount } from "../api/_trading/normalize.js"
 import ordersHandler from "../api/orders.js"
 import quotesHandler from "../api/quotes.js"
-import stocksHandler from "../api/stocks.js"
+import stocksHandler from "../api/stocks/index.js"
 
 function invoke(handler, request) {
   return new Promise((resolve, reject) => {

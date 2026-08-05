@@ -9,5 +9,5 @@ export default async function handler(request, response) {
   const query = String(request.query?.q ?? "").trim().toLowerCase()
   const stocks = query ? catalog.stocks.filter((stock) => stock.name.toLowerCase().includes(query) || stock.ticker.toLowerCase().includes(query) || stock.variants.some((variant) => variant.symbol.toLowerCase().includes(query))) : catalog.stocks
   response.setHeader("Cache-Control", catalog.mode === "live" ? "s-maxage=60, stale-while-revalidate=300" : "no-store")
-  return response.status(200).json({ stocks, mode: catalog.mode })
+  return response.status(200).json({ stocks, mode: catalog.mode, reason: catalog.reason })
 }

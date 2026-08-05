@@ -17,7 +17,7 @@
     "mobile:start": "pnpm --dir apps/mobile start",
     "mobile:android": "pnpm --dir apps/mobile android",
     "mobile:typecheck": "pnpm --dir apps/mobile typecheck",
-    "test:trading": "node --test tests/trading.test.mjs"
+    "test:trading": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.9",

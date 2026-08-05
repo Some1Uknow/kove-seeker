@@ -54,7 +54,7 @@ function normalizeResponse(payload) {
 
 export async function getCatalog({ force = false } = {}) {
   if (!force && cache.value && cache.expiresAt > Date.now()) return cache.value
-  if (!process.env.TOKENS_API_KEY) return { stocks: fixtureStocks, mode: "fixture" }
+  if (!process.env.TOKENS_API_KEY) return { stocks: fixtureStocks, mode: "fixture", reason: "missing-tokens-key" }
   try {
     const response = await fetch(`${TOKENS_BASE_URL}/assets/curated?list=stocks&groupBy=asset&limit=500&variantsMode=all&primaryVariantStrategy=execution_quality`, {
       headers: { "x-api-key": process.env.TOKENS_API_KEY },
@@ -63,16 +63,16 @@ export async function getCatalog({ force = false } = {}) {
     if (!response.ok) throw new Error(`Tokens API returned ${response.status}`)
     const stocks = normalizeResponse(await response.json())
     if (!stocks.length) throw new Error("Tokens API returned no stock variants")
-    cache.value = { stocks, mode: "live" }
+    cache.value = { stocks, mode: "live", reason: "live" }
     cache.expiresAt = Date.now() + 60 * 60 * 1_000
     return cache.value
   } catch (error) {
     console.error("catalog fallback", error)
-    return { stocks: fixtureStocks, mode: "fixture" }
+    return { stocks: fixtureStocks, mode: "fixture", reason: "upstream-error" }
   }
 }
 
 export async function findStock(assetId) {
   const catalog = await getCatalog()
-  return { stock: catalog.stocks.find((item) => item.assetId === assetId) ?? null, mode: catalog.mode }
+  return { stock: catalog.stocks.find((item) => item.assetId === assetId) ?? null, mode: catalog.mode, reason: catalog.reason }
 }

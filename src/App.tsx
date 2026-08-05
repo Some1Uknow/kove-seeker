@@ -9,8 +9,6 @@ import {
   useParams,
 } from "react-router-dom"
 import { BrowserRouter } from "react-router-dom"
-import { useWallet } from "@solana/wallet-adapter-react"
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui"
 import {
   ArrowDown,
   ArrowLeft,
@@ -282,6 +280,7 @@ function LandingPage() {
                 </span>
                 <strong>{category.label}</strong>
                 <span>{categoryCopy[category.id].subtitle}</span>
+                <em className="coming-soon">Coming soon</em>
               </div>
             ))}
           </div>
@@ -302,6 +301,10 @@ const categoryVisuals: Record<AssetCategory, { logoUrl: string; label: string }>
   yield: { logoUrl: SYRUP_USDC_LOGO_URL, label: "Maple yield token" },
   realestate: { logoUrl: PARCL_LOGO_URL, label: "Real estate market token" },
   bonds: { logoUrl: ONDO_LOGO_URL, label: "Ondo bond token" },
+}
+
+function IllustrativeNote({ children = "Illustrative preview — not live prices" }: { children?: React.ReactNode }) {
+  return <p className="illustrative-note">{children}</p>
 }
 
 function PhoneShell({
@@ -331,7 +334,7 @@ function PhoneShell({
           <div>
             <img className="phone-wordmark" src={koveWordmark} alt={title} />
           </div>
-          <div className="phone-avatar">RS</div>
+          <div className="phone-avatar" aria-hidden="true">👤</div>
         </div>
         <div className="phone-app-body">{children}</div>
         <div className="phone-bottom-nav" aria-hidden="true">
@@ -347,7 +350,8 @@ function PhoneShell({
 
 function HeroPhone() {
   return (
-    <PhoneShell className="hero-phone" title="kove">
+    <>
+      <PhoneShell className="hero-phone" title="kove">
       <div className="hero-app-heading">
         <span>2 issuers · 3 DEXs compared</span>
         <strong>Best price for AAPLx</strong>
@@ -390,8 +394,12 @@ function HeroPhone() {
         </div>
       </div>
 
-      <button type="button" className="phone-swap-button">Swap now</button>
-    </PhoneShell>
+      <button type="button" className="phone-swap-button" disabled title="Preview — live trading opens with the beta launch">
+        Swap now
+      </button>
+      </PhoneShell>
+      <IllustrativeNote />
+    </>
   )
 }
 
@@ -451,6 +459,7 @@ function RoutingEngineSection() {
         </div>
       </div>
       <p className="route-note">Kove picks xStocks, routes through Raydium. You save $0.14 on this trade.</p>
+      <IllustrativeNote>Illustrative demo prices — not live quotes</IllustrativeNote>
     </section>
   )
 }
@@ -497,7 +506,7 @@ function AnyRwaSection() {
           </div>
           <small>$643.14 available</small>
         </div>
-        <button className="rwa-direction" type="button" aria-label="Swap direction">
+        <button className="rwa-direction" type="button" aria-label="Swap direction" disabled title="Preview terminal">
           <ArrowDown size={16} />
         </button>
         <div className="rwa-swap-box">
@@ -518,8 +527,9 @@ function AnyRwaSection() {
           <img src={PAXG_LOGO_URL} alt="" />
           <span>PAXG</span>
         </div>
-        <button className="rwa-swap-submit" type="button">Swap AAPLx to PAXG</button>
+        <button className="rwa-swap-submit" type="button" disabled title="Preview — live trading opens with the beta launch">Swap AAPLx to PAXG</button>
       </div>
+      <IllustrativeNote>Illustrative demo terminal — not live prices</IllustrativeNote>
     </section>
   )
 }
@@ -536,6 +546,7 @@ function AppPreviewsSection() {
         <MiniPhone type="swap" label="Cheapest cross-asset swaps" />
         <MiniPhone type="portfolio" label="Your RWAs, one view" />
       </div>
+      <IllustrativeNote>Phone screens are illustrative demo data</IllustrativeNote>
     </section>
   )
 }
@@ -654,7 +665,7 @@ function MiniSwapScreen() {
       >
         ↓ Best DEX: Raydium
       </div>
-      <button className="mini-swap-button" type="button">Swap AAPLx → PAXG</button>
+      <button className="mini-swap-button" type="button" disabled title="Preview — live trading opens with the beta launch">Swap AAPLx → PAXG</button>
     </div>
   )
 }
@@ -690,7 +701,7 @@ function WaitlistSection({
   setCount: React.Dispatch<React.SetStateAction<number | null>>
 }) {
   return (
-    <section className="waitlist-section">
+    <section className="waitlist-section" id="waitlist">
       <h2>Be first on Kove.</h2>
       <p>Early access opening soon. Join the Kove waitlist.</p>
       <WaitlistForm source="footer" count={count} setCount={setCount} />
@@ -710,7 +721,7 @@ function LandingFooter() {
   )
 }
 
-function CategoryPage() {
+export function CategoryPage() { // reserved for beta catalog launch
   const params = useParams()
   const category = (params.category ?? "stocks") as AssetCategory
   const categoryAssets = getAssetsByCategory(category)
@@ -834,8 +845,10 @@ function generateChartData(asset: Asset, range: string) {
   })
 }
 
-function RealAssetChart({ asset, range }: { asset: Asset; range: string }) {
+function RealAssetChart({ asset, range, onLive }: { asset: Asset; range: string; onLive?: (live: boolean) => void }) {
   const ref = useRef<HTMLDivElement | null>(null)
+  const liveRef = useRef(onLive)
+  liveRef.current = onLive
 
   useEffect(() => {
     if (!ref.current) return
@@ -884,10 +897,14 @@ function RealAssetChart({ asset, range }: { asset: Asset; range: string }) {
             })),
           )
           chart.timeScale().fitContent()
+          liveRef.current?.(true)
         })
         .catch(() => {
           series.setData(generateChartData(asset, range))
+          liveRef.current?.(false)
         })
+    } else {
+      liveRef.current?.(false)
     }
 
     return () => {
@@ -899,11 +916,12 @@ function RealAssetChart({ asset, range }: { asset: Asset; range: string }) {
   return <div className="real-chart" ref={ref} />
 }
 
-function AssetDetailPage() {
+export function AssetDetailPage() { // reserved for beta catalog launch
   const params = useParams()
   const asset = getAsset(params.category, params.symbol)
   const [swapAsset, setSwapAsset] = useState<Asset | null>(null)
   const [range, setRange] = useState("1M")
+  const [chartLive, setChartLive] = useState(false)
 
   if (!asset) return <Navigate to="/app/stocks" replace />
 
@@ -937,7 +955,7 @@ function AssetDetailPage() {
             <div className="chart-toolbar">
               <div>
                 <h2>{asset.symbol} chart</h2>
-                <p>{asset.chartSource ? "Live CoinGecko data when available" : "Indicative market chart"} · TradingView lightweight chart</p>
+                <p>{chartLive ? "Live CoinGecko data" : "Indicative market chart — synthetic data"} · TradingView lightweight chart</p>
               </div>
               <div className="range-tabs">
                 {["1D", "1W", "1M", "1Y"].map((item) => (
@@ -952,7 +970,7 @@ function AssetDetailPage() {
                 ))}
               </div>
             </div>
-            <RealAssetChart asset={asset} range={range} />
+            <RealAssetChart asset={asset} range={range} onLive={setChartLive} />
           </div>
 
           <aside className="detail-panel quote-panel">
@@ -1191,11 +1209,12 @@ function AssetDropdown({
   )
 }
 
-function MultiSwapPage() {
+export function MultiSwapPage() { // reserved for beta catalog launch
   const [fromAsset, setFromAsset] = useState(multiSwapAssets[0])
   const [toAsset, setToAsset] = useState(multiSwapAssets[6])
   const [amount, setAmount] = useState("10")
   const [swapState, setSwapState] = useState<"idle" | "signing" | "done">("idle")
+  const [routeIndex, setRouteIndex] = useState(0)
 
   const toOptions = multiSwapAssets.filter((asset) => asset.symbol !== fromAsset.symbol)
   const estimate = ((Number(amount || 0) * fromAsset.price) / toAsset.price) * 0.9985
@@ -1290,7 +1309,13 @@ function MultiSwapPage() {
 
             <div className="ms-provider-list">
               {routes.map((route, index) => (
-                <button key={route.name} className={index === 0 ? "active" : ""} type="button">
+                <button
+                  key={route.name}
+                  className={index === routeIndex ? "active" : ""}
+                  onClick={() => setRouteIndex(index)}
+                  type="button"
+                  aria-pressed={index === routeIndex}
+                >
                   <span />
                   <div className="ms-route-logos">
                     {route.logos.map((logo) => (
@@ -1319,8 +1344,8 @@ function MultiSwapPage() {
   )
 }
 
-function PortfolioPage() {
-  const { connected } = useWallet()
+export function PortfolioPage() { // reserved for beta catalog launch
+  const connected = false // wallet connect arrives with the beta launch
   const totalValue = holdings.reduce((sum, holding) => sum + holding.qty * holding.currentPrice, 0)
   const totalCost = holdings.reduce((sum, holding) => sum + holding.qty * holding.avgCost, 0)
   const pnl = totalValue - totalCost
@@ -1337,7 +1362,7 @@ function PortfolioPage() {
             <h1>Portfolio</h1>
             <p>Preview holdings with wallet-aware access and allocation context.</p>
           </div>
-          {!connected ? <WalletMultiButton /> : null}
+          {!connected ? <em className="coming-soon">Wallet connect coming soon</em> : null}
         </section>
 
         {!connected ? (
@@ -1419,8 +1444,30 @@ function PortfolioPage() {
   )
 }
 
-function LockedRoute({ page: _Page }: { page: React.ComponentType }) {
-  return <Navigate to="/" replace />
+function ComingSoonPage({ title, blurb }: { title: string; blurb: string }) {
+  return (
+    <PageFrame>
+      <main className="workspace">
+        <section className="page-heading">
+          <div>
+            <span className="eyebrow">Kove</span>
+            <h1>{title}</h1>
+            <p>{blurb}</p>
+          </div>
+        </section>
+        <section className="connect-empty">
+          <span className="category-logo" aria-hidden="true">
+            <img src={koveWordmark} alt="" />
+          </span>
+          <h2>Coming soon</h2>
+          <p>This experience ships with the Kove beta launch. Join the waitlist to get early access.</p>
+          <Link className="secondary-link" to="/#waitlist">
+            Join the waitlist <ArrowRight size={15} />
+          </Link>
+        </section>
+      </main>
+    </PageFrame>
+  )
 }
 
 export default function App() {
@@ -1428,10 +1475,16 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/app/:category" element={<LockedRoute page={CategoryPage} />} />
-        <Route path="/assets/:category/:symbol" element={<LockedRoute page={AssetDetailPage} />} />
-        <Route path="/multiswap" element={<LockedRoute page={MultiSwapPage} />} />
-        <Route path="/portfolio" element={<LockedRoute page={PortfolioPage} />} />
+        <Route
+          path="/app/:category"
+          element={<ComingSoonPage title="Asset catalog" blurb="Browse every tokenized asset across stocks, metals, yield, real estate, and bonds." />}
+        />
+        <Route
+          path="/assets/:category/:symbol"
+          element={<ComingSoonPage title="Asset details" blurb="Deep-dive charts, route comparison, and trade quotes for every asset." />}
+        />
+        <Route path="/multiswap" element={<ComingSoonPage title="MultiSwap" blurb="Swap any real-world asset for any other — coming with the beta launch." />} />
+        <Route path="/portfolio" element={<ComingSoonPage title="Portfolio" blurb="Your entire RWA desk in one view — coming with the beta launch." />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

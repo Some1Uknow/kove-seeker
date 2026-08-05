@@ -1,17 +1,9 @@
 import { fixtureStocks } from "./fixtures.js"
+import { resolveIssuer } from "./issuers.js"
 
 const TOKENS_BASE_URL = "https://api.tokens.xyz/v1"
 const cache = globalThis.__koveCatalogCache ?? { value: null, expiresAt: 0 }
 globalThis.__koveCatalogCache = cache
-
-function issuerDetails(variant) {
-  const haystack = `${variant.issuer ?? ""} ${variant.label ?? ""} ${variant.symbol ?? ""} ${variant.name ?? ""} ${variant.mint ?? ""}`.toLowerCase()
-  const symbol = String(variant.symbol ?? "").toLowerCase()
-  const mint = String(variant.mint ?? "").toLowerCase()
-  if (haystack.includes("ondo") || symbol.endsWith("on") || mint.endsWith("ondo")) return { issuer: "ondo", issuerLabel: "Ondo" }
-  if (haystack.includes("xstock") || String(variant.symbol ?? "").endsWith("x")) return { issuer: "xstocks", issuerLabel: "xStocks" }
-  return { issuer: String(variant.issuer ?? variant.label ?? "unknown").toLowerCase(), issuerLabel: String(variant.issuer ?? variant.label ?? "Other") }
-}
 
 function collectVariants(row) {
   const candidates = [
@@ -22,7 +14,7 @@ function collectVariants(row) {
   const unique = new Map()
   for (const variant of candidates) {
     if (!variant?.mint || unique.has(variant.mint)) continue
-    const issuer = issuerDetails(variant)
+    const issuer = resolveIssuer(variant, row)
     unique.set(variant.mint, {
       id: variant.variantId ?? `${row.assetId}:${issuer.issuer}:${variant.mint}`,
       ...issuer,

@@ -37,7 +37,10 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
     { id: "raydium", label: "Raydium", factor: 1, kind: "direct" as const },
     { id: "jupiter", label: "Jupiter", factor: 0.9988, kind: "meta" as const },
     { id: "orca", label: "Orca", factor: 0.9971, kind: "venue_isolated" as const },
+    { id: "titan", label: "Titan", factor: 0.9991, kind: "meta" as const },
   ]
+  const routeLabelFor = (venue: { label: string; kind: "direct" | "meta" | "venue_isolated" }) =>
+    venue.kind === "direct" ? `${venue.label} direct pool` : venue.kind === "venue_isolated" ? `${venue.label} venue-isolated route` : `${venue.label} best route`
   const candidates: QuoteCandidate[] = stock.variants.flatMap((variant, variantIndex) =>
     venues.map((venue, venueIndex) => {
       const issuerFactor = variantIndex === 0 ? 1 : 0.998
@@ -52,7 +55,7 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
         outputMint: variant.mint,
         venue: venue.id,
         venueLabel: venue.label,
-        routeLabel: venue.id === "jupiter" ? "Jupiter best route" : `${venue.label} direct pool`,
+        routeLabel: routeLabelFor(venue),
         adapterKind: venue.kind,
         inputAmountRaw: String(Math.round(input * 1_000_000)),
         outputAmountRaw: String(Math.floor(scaled * 10 ** variant.decimals)),
@@ -73,7 +76,7 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
     inputAmountUsdc: Number(amount).toFixed(2),
     winnerId: candidates[0]?.id ?? null,
     candidates,
-    sourcesChecked: ["jupiter", "raydium", "orca"],
+    sourcesChecked: ["jupiter", "raydium", "orca", "titan"],
     warnings: ["Fixture quotes are active because live provider keys are not configured."],
     expiresAt: expiry,
     mode: "fixture",

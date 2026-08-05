@@ -31,7 +31,7 @@ test("quotes compare issuer variants and venues by effective share-equivalent co
   assert.equal(candidates[0].symbol, "AAPLx")
   assert.equal(candidates[0].venue, "raydium")
   assert.ok(Number(candidates[0].effectivePriceUsd) < Number(candidates.at(-1).effectivePriceUsd))
-  assert.equal(new Set(candidates.map((candidate) => candidate.venue)).size, 3)
+  assert.equal(new Set(candidates.map((candidate) => candidate.venue)).size, 4)
   assert.equal(new Set(candidates.map((candidate) => candidate.variantId)).size, 2)
 })
 
@@ -58,7 +58,7 @@ test("fixture API returns the stock union and a cross-issuer route comparison", 
   const quote = await invoke(quotesHandler, { method: "POST", body: { assetId: "apple", inputAmountUsdc: "500" } })
   assert.equal(quote.status, 200)
   assert.equal(quote.body.winnerId, "apple:xstock:raydium")
-  assert.deepEqual(quote.body.sourcesChecked, ["jupiter", "raydium", "orca"])
+  assert.deepEqual(quote.body.sourcesChecked, ["jupiter", "raydium", "orca", "titan"])
 })
 
 test("fixture order flow is jurisdiction-gated and never broadcasts", async () => {

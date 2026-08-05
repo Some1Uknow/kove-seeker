@@ -16,6 +16,7 @@
 import { jupiterVenue } from "./venues/jupiter.js"
 import { raydiumVenue } from "./venues/raydium.js"
 import { orcaVenue } from "./venues/orca.js"
+import { titanVenue } from "./venues/titan.js"
 
 const registry = new Map()
 
@@ -36,4 +37,4 @@ export const venueRegistry = {
   },
 }
 
-for (const adapter of [jupiterVenue, raydiumVenue, orcaVenue]) registerVenue(adapter)
+for (const adapter of [jupiterVenue, raydiumVenue, orcaVenue, titanVenue]) registerVenue(adapter)

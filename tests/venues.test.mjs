@@ -6,7 +6,7 @@ import { fixtureQuoteCandidates, fixtureStocks } from "../api/_trading/fixtures.
 
 test("venue registry lists the live venues in registration order with adapter metadata", () => {
   const venues = venueRegistry.list()
-  assert.deepEqual(venues.map((venue) => venue.key), ["jupiter", "raydium", "orca"])
+  assert.deepEqual(venues.map((venue) => venue.key), ["jupiter", "raydium", "orca", "titan"])
   for (const venue of venues) {
     assert.ok(venue.label, "venue has a label")
     assert.ok(venue.adapterKind, "venue has an adapter kind")
@@ -23,7 +23,7 @@ test("venue registry get returns the adapter by key", () => {
 })
 
 test("venue registry get returns null for an unregistered venue", () => {
-  assert.equal(venueRegistry.get("titan"), null)
+  assert.equal(venueRegistry.get("meteor"), null)
 })
 
 test("registerVenue rejects adapters missing required fields", () => {
@@ -36,7 +36,7 @@ test("fixture quotes derive from the venue registry, so new venues appear automa
   const candidates = fixtureQuoteCandidates(fixtureStocks[0], "500")
   const venues = new Set(candidates.map((candidate) => candidate.venue))
   assert.ok(venues.has("fixture-venue"), "newly registered venue appears in fixture quotes")
-  assert.equal(candidates.length, fixtureStocks[0].variants.length * 4, "4 venues x 2 variants")
+  assert.equal(candidates.length, fixtureStocks[0].variants.length * venueRegistry.list().length, "one candidate per variant per registered venue")
 })
 
 test("registerVenue makes a new venue discoverable", () => {

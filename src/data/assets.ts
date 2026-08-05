@@ -71,9 +71,9 @@ export const USDC_LOGO_URL = "https://assets.coingecko.com/coins/images/6319/lar
 export const APPLE_LOGO_URL = stockLogo("apple.com")
 export const XSTOCKS_LOGO_URL = "/xstocks-mark.svg"
 export const ONDO_LOGO_URL = "https://assets.coingecko.com/coins/images/26580/large/ONDO.png"
-export const PAXG_LOGO_URL = "https://assets.coingecko.com/coins/images/9519/large/paxgold.png"
+export const PAXG_LOGO_URL = "/marks/gold-bar.svg"
 export const SYRUP_USDC_LOGO_URL = "https://assets.coingecko.com/coins/images/33669/large/sUSDe-Symbol-Color.png"
-export const PARCL_LOGO_URL = "https://cdn-icons-png.flaticon.com/512/1787/1787109.png"
+export const PARCL_LOGO_URL = "/marks/building.svg"
 
 export const dexProviders = [
   {
@@ -210,7 +210,7 @@ export const assets: Asset[] = [
     change: 0.82,
     volume: "$1.8M",
     backing: "Physical gold, Brink's London vaults",
-    logoUrl: "https://upload.wikimedia.org/wikipedia/commons/6/69/Gold_nugget_%28Australia%29_4_%2816848647509%29.jpg",
+    logoUrl: "/marks/gold-bar.svg",
     accent: "#c9a227",
     sparkline: [55, 56, 57, 56, 58, 59, 61, 60, 62, 64, 63, 65],
     slug: "gold",
@@ -264,7 +264,7 @@ export const assets: Asset[] = [
     price: 1204,
     change: 2.3,
     volume: "$4.2M",
-    logoUrl: "https://cdn-icons-png.flaticon.com/512/1787/1787109.png",
+    logoUrl: "/marks/building.svg",
     accent: "#6d5741",
     sparkline: [42, 44, 46, 45, 48, 49, 52, 51, 54, 56, 58, 60],
     slug: "nyc-housing",

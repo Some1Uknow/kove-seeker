@@ -99,9 +99,40 @@ Convention: one commit per finding, tests where they add value, typecheck + 45+ 
 - **M7** success screen: show `order.signature` + Solscan link when present.
 - **M6** app icon: add `icon` + `android.adaptiveIcon` (source: `kove-brand.svg`) to `app.json`.
 
+## Merged from sub-audits (adds to the pass above)
+- **C4** — `getOrders`/`getHoldings` return **`[]` when no wallet is connected** (never fixture orders); demo rows
+  get a "demo" chip if any fixture data ever renders. Files: `apps/mobile/src/api.ts`.
+- **H2b** — `getQuotes` rethrows **4xx** (server validation like amount > $100k) so the real message surfaces;
+  only network/5xx falls back to fixture. (Closes A4.)
+- **H6** — mode-gated copy: the "checks every combination… live, re-ranked every second" claim + "refreshes before
+  signing" only render when `quote.mode === "live"`; demo mode says "demo quotes". Files: `App.tsx` BuySheet.
+- **H7** — SOL/USDC conversion: drop the hardcoded `SOL_USD = 73.97`; fetch the rate from the server per quote
+  (`/api/quotes` gains `solUsd`), fallback labeled "demo rate". Files: `api/quotes.js` (add rate), `App.tsx`.
+- **H8** — one persistent, **non-dismissible** demo indicator derived from every fallback (catalog/quotes/holdings/
+  orders/detail), plus a "Updated X min ago · offline data" badge when `fromCache`. Files: `App.tsx`, `api.ts`.
+- **H9** — post-sign submit failure: show "Order <id> submitted — check your profile. Do not retry." and disable
+  re-signing the same order (prevents double-buy). Files: `App.tsx` execute() catch.
+- **H10** — MWA auth token: `android:allowBackup="false"` + move `kove_mwa_auth` to `expo-secure-store`
+  (add dependency). Files: `app.json`/manifest plugin, `WalletContext.tsx`.
+- **H11** — release build must not be a dev client: dev-client plugin + `SYSTEM_ALERT_WINDOW`/storage perms
+  stripped for release (config plugin), document `expo start --no-dev-client` for beta QA. Files: `app.json` plugin.
+- **H12** — Explore: separate loading vs empty; empty catalog → "No stocks available" + retry CTA (no eternal
+  spinner). Files: `ExploreScreen.tsx`.
+- **W1** — web category cards: real `<Link>`s to the beta catalog **or** an honest "Coming soon" chip state —
+  no inert hover-lift divs. Files: `src/App.tsx`.
+- **W2** — web routes: `LockedRoute` redirects to `/` (wall) — replace with a proper "Coming soon" page per route,
+  or unlock the catalog route for beta; fix `PortfolioPage`'s missing `WalletProvider` crash before any unlock.
+  Files: `src/App.tsx`.
+- **W3** — landing fabricated market data: add "Illustrative preview — not live prices" caption on ticker,
+  hero-phone, and routing sections. Files: `src/App.tsx`.
+- **W7/W8** — inert mockup "Swap" buttons + MultiSwap route selector: `disabled` + `aria-disabled` or real state.
+- **W12** — synthetic chart fallback labeled "Illustrative" (never unlabeled sine-wave).
+- **W13** — mockup avatar/portfolio figures get a "demo" caption.
+- **W9** — 610KB bundle: defer (follow-up) — document in APPROVALS; not beta-blocking at small scale.
+
 ## Deferred (documented in APPROVALS.md, not blocking beta)
 - H1 phase 2 (Yahoo live financials), M2 (order-history auth), M3 (idempotency keys), M8 (re-auth check),
-  L1–L6 polish, physical-device test pass (required before beta — needs your device).
+  W9 (bundle trimming), L1–L6 polish, physical-device test pass (required before beta — needs your device).
 
 ## Acceptance gate (before you call it beta-ready)
 1. `pnpm build` (web) green · `pnpm mobile:typecheck` green · `node --test tests/*.test.mjs` ≥ 46 green.

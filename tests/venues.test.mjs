@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { registerVenue, venueRegistry } from "../api/_trading/venues.js"
+import { fixtureQuoteCandidates, fixtureStocks } from "../api/_trading/fixtures.js"
 
 test("venue registry lists the live venues in registration order with adapter metadata", () => {
   const venues = venueRegistry.list()
@@ -28,6 +29,14 @@ test("venue registry get returns null for an unregistered venue", () => {
 test("registerVenue rejects adapters missing required fields", () => {
   assert.throws(() => registerVenue({ key: "broken", label: "Broken" }), /quote/)
   assert.throws(() => registerVenue({}), /key/)
+})
+
+test("fixture quotes derive from the venue registry, so new venues appear automatically", () => {
+  registerVenue({ key: "fixture-venue", label: "Fixture Venue", adapterKind: "direct", fixtureFactor: 0.9, quote: async () => ({}), buildOrder: async () => ({}) })
+  const candidates = fixtureQuoteCandidates(fixtureStocks[0], "500")
+  const venues = new Set(candidates.map((candidate) => candidate.venue))
+  assert.ok(venues.has("fixture-venue"), "newly registered venue appears in fixture quotes")
+  assert.equal(candidates.length, fixtureStocks[0].variants.length * 4, "4 venues x 2 variants")
 })
 
 test("registerVenue makes a new venue discoverable", () => {

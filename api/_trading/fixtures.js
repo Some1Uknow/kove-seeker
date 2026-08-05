@@ -41,14 +41,28 @@ export const fixtureStocks = [
   },
 ]
 
+import { venueRegistry } from "./venues.js"
+
+function venueRouteLabel(adapter) {
+  if (adapter.adapterKind === "direct") return `${adapter.label} direct pool`
+  if (adapter.adapterKind === "venue_isolated") return `${adapter.label} venue-isolated route`
+  return `${adapter.label} best route`
+}
+
+function fixtureVenues() {
+  return venueRegistry.list().map((adapter) => ({
+    venue: adapter.key,
+    venueLabel: adapter.label,
+    factor: adapter.fixtureFactor,
+    adapterKind: adapter.adapterKind,
+    routeLabel: venueRouteLabel(adapter),
+  }))
+}
+
 export function fixtureQuoteCandidates(stock, inputAmountUsdc) {
   const input = Number(inputAmountUsdc)
   const expiresAt = new Date(Date.now() + 10_000).toISOString()
-  const venues = [
-    { venue: "raydium", venueLabel: "Raydium", factor: 1, adapterKind: "direct", routeLabel: "Raydium direct pool" },
-    { venue: "jupiter", venueLabel: "Jupiter", factor: 0.9988, adapterKind: "meta", routeLabel: "Jupiter best route" },
-    { venue: "orca", venueLabel: "Orca", factor: 0.9971, adapterKind: "venue_isolated", routeLabel: "Orca venue-isolated route" },
-  ]
+  const venues = fixtureVenues()
   return stock.variants.flatMap((variant, variantIndex) => venues.map((route, routeIndex) => {
     const scaledOutput = (input / stock.price) * route.factor * (variantIndex === 0 ? 1 : 0.998)
     return {

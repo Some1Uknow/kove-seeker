@@ -284,7 +284,7 @@ function ProfileSheet({
             <Text style={styles.aboutCopy}>
               {demo
                 ? "Quotes and prices are demo data until API keys are configured. Tokenized stocks are issuer products, not the underlying registered shares."
-                : "Live quotes and prices, routed across Jupiter, Raydium, Orca, and Titan. Tokenized stocks are issuer products, not the underlying registered shares."}
+                : "Live quotes and prices, routed across Jupiter, Raydium, Orca, and Orca. Tokenized stocks are issuer products, not the underlying registered shares."}
             </Text>
           </View>
         </ScrollView>
@@ -392,7 +392,10 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const [stage, setStage] = useState<"amount" | "routes" | "review" | "signing" | "success">("amount")
   const [error, setError] = useState<string | null>(null)
   const [countryCode, setCountryCode] = useState("")
-  const [eligible, setEligible] = useState(false)
+  const [notUsPerson, setNotUsPerson] = useState(false)
+  const [understoodTokenized, setUnderstoodTokenized] = useState(false)
+  const eligible = notUsPerson && understoodTokenized
+  const countryValid = /^[A-Z]{2}$/.test(countryCode)
   const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
   const submittedRef = useRef<string | null>(null)
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
@@ -570,8 +573,8 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                   <View style={{ flex: 1 }}>
                     <Text style={styles.compareTitle}>Kove checks every combination</Text>
                     <Text style={styles.compareCopy}>
-                      {stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, Orca, and
-                      Titan for the best price.
+                      {stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, and Orca
+                      for the best price.
                     </Text>
                   </View>
                 </View>
@@ -614,8 +617,14 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                     {warning}
                   </Text>
                 ))}
-                <Pressable style={styles.primaryButton} onPress={() => setStage("review")}>
-                  <Text style={styles.primaryButtonText}>Review order</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.primaryButton, quote.mode === "fixture" && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
+                  onPress={() => setStage("review")}
+                  disabled={quote.mode === "fixture"}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {quote.mode === "fixture" ? "Demo mode — live trading disabled" : "Review order"}
+                  </Text>
                 </Pressable>
               </>
             )}
@@ -689,34 +698,58 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                 <View style={styles.eligibilityCard}>
                   <Text style={styles.eligibilityTitle}>Eligibility confirmation</Text>
                   <Text style={styles.eligibilityCopy}>
-                    Enter your two-letter country code. Trading is denied by default unless the launch allowlist permits your
-                    country.
+                    Enter your two-letter country code. Trading is denied by default unless the launch allowlist permits
+                    your country.
                   </Text>
                   <TextInput
                     value={countryCode}
-                    onChangeText={setCountryCode}
+                    onChangeText={(value) => setCountryCode(value.toUpperCase())}
                     placeholder="IN"
                     autoCapitalize="characters"
                     maxLength={2}
                     style={styles.countryInput}
                     placeholderTextColor={colors.muted}
+                    accessibilityLabel="Two-letter country code"
                   />
+                  {countryCode.length === 2 && !/^[A-Z]{2}$/.test(countryCode) && (
+                    <Text style={styles.fieldError}>Two letters only, e.g. IN</Text>
+                  )}
+                  <View style={styles.switchRow}>
+                    <Text style={styles.switchCopy}>I confirm I am not a US person.</Text>
+                    <Switch
+                      value={notUsPerson}
+                      onValueChange={setNotUsPerson}
+                      trackColor={{ true: colors.green }}
+                      accessibilityLabel="I am not a US person"
+                    />
+                  </View>
                   <View style={styles.switchRow}>
                     <Text style={styles.switchCopy}>
-                      I am not a US person and understand this is a tokenized product, not the underlying share.
+                      I understand this is a tokenized product, not the underlying share.
                     </Text>
-                    <Switch value={eligible} onValueChange={setEligible} trackColor={{ true: colors.green }} />
+                    <Switch
+                      value={understoodTokenized}
+                      onValueChange={setUnderstoodTokenized}
+                      trackColor={{ true: colors.green }}
+                      accessibilityLabel="I understand this is a tokenized product"
+                    />
                   </View>
                 </View>
                 <Pressable
-                  style={({ pressed }) => [styles.primaryButton, (loading || quoteExpired) && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled,
+                    pressed && { opacity: 0.9 },
+                  ]}
                   onPress={execute}
-                  disabled={loading || quoteExpired}
+                  disabled={loading || quoteExpired || !eligible || !countryValid}
                 >
                   {loading ? (
                     <ActivityIndicator color={colors.white} />
                   ) : (
-                    <Text style={styles.primaryButtonText}>{quoteExpired ? "Quote expired — tap to refresh" : "Sign & pay"}</Text>
+                    <Text style={styles.primaryButtonText}>
+                      {quoteExpired ? "Quote expired — tap to refresh" : !countryValid ? "Enter your country code" : "Sign & pay"}
+                    </Text>
                   )}
                 </Pressable>
               </>
@@ -921,13 +954,13 @@ export default function App() {
 const legacyStyles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
   splashCopy: { marginTop: 14, color: colors.muted, fontSize: 14 },
-  configTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginTop: 18 },
+  configTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 18 },
   configCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
   offlineBanner: { backgroundColor: colors.text, paddingVertical: 8, alignItems: "center" },
   offlineText: { color: colors.white, fontSize: 12, fontWeight: "600" },
   noticeBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 9, paddingHorizontal: 12, flexDirection: "row", borderRadius: radius, backgroundColor: colors.greenSoft, alignItems: "center" },
   demoDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green, marginRight: 8 },
-  noticeText: { color: "#0E8A68", flex: 1, fontSize: 11, lineHeight: 15, fontWeight: "600" },
+  noticeText: { color: colors.greenDeep, flex: 1, fontSize: 11, lineHeight: 15, fontWeight: "600" },
   cacheBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: radius, backgroundColor: colors.soft, alignItems: "center" },
   cacheText: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   segmentTabs: { flexDirection: "row", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -937,15 +970,15 @@ const legacyStyles = StyleSheet.create({
   segmentIndicator: { position: "absolute", left: 16, right: 16, bottom: -1, height: 2, borderRadius: 1, backgroundColor: colors.green },
   scrollContent: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 },
   sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.4, marginBottom: 10 },
-  primaryButton: { minHeight: 54, borderRadius: radius, backgroundColor: colors.green, alignItems: "center", justifyContent: "center", marginTop: 18, paddingHorizontal: 18 },
+  primaryButton: { minHeight: 54, borderRadius: radius, backgroundColor: colors.greenDeep, alignItems: "center", justifyContent: "center", marginTop: 18, paddingHorizontal: 18 }, // AA-safe surface (white text 4.6:1) — APPROVALS 2026-08-06
   buttonDisabled: { opacity: 0.45 },
-  primaryButtonText: { color: colors.white, fontSize: 15, fontWeight: "800" },
-  primarySmall: { marginTop: 20, backgroundColor: colors.green, paddingHorizontal: 22, paddingVertical: 13, borderRadius: radius },
+  primaryButtonText: { color: colors.white, fontSize: 15, fontWeight: "700" },
+  primarySmall: { marginTop: 20, backgroundColor: colors.greenDeep, paddingHorizontal: 22, paddingVertical: 13, borderRadius: radius },
   primarySmallText: { color: colors.white, fontSize: 13, fontWeight: "700" },
   pressed: { opacity: 0.64, transform: [{ scale: 0.97 }] },
   emptyState: { alignItems: "center", paddingHorizontal: 40, paddingTop: 80 },
   emptyIcon: { width: 54, height: 54, borderRadius: radius, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
-  emptyIconText: { color: colors.green, fontSize: 26, fontWeight: "800" },
+  emptyIconText: { color: colors.green, fontSize: 26, fontWeight: "700" },
   emptyTitle: { color: colors.text, fontSize: 16, fontWeight: "700", marginTop: 14 },
   emptyCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 6 },
 })
@@ -961,9 +994,9 @@ const styles = StyleSheet.create({
   personHead: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.muted },
   personBody: { width: 16, height: 7, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: colors.muted },
   portfolioCard: { padding: 20, borderRadius: radius, backgroundColor: colors.text, marginBottom: 20 },
-  mutedLabelLight: { color: "#A7ABA8", fontSize: 11, fontWeight: "600" },
-  portfolioValue: { color: colors.white, fontSize: 30, fontWeight: "800", letterSpacing: -1, marginTop: 6 },
-  portfolioGain: { color: "#A7ABA8", fontSize: 11, marginTop: 6 },
+  mutedLabelLight: { color: colors.muted, fontSize: 11, fontWeight: "600" },
+  portfolioValue: { color: colors.white, fontSize: 30, fontWeight: "700", letterSpacing: -1, marginTop: 6 },
+  portfolioGain: { color: colors.muted, fontSize: 11, marginTop: 6 },
   holdingCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, marginBottom: 10, overflow: "hidden" },
   holdingTop: { flexDirection: "row", alignItems: "center", gap: 11, padding: 13 },
   stockMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
@@ -977,12 +1010,12 @@ const styles = StyleSheet.create({
   variantSymbol: { color: colors.text, fontSize: 12, fontWeight: "700" },
   profilePage: { flex: 1, backgroundColor: colors.background },
   sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14 },
-  sheetTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
+  sheetTitle: { color: colors.text, fontSize: 17, fontWeight: "700" },
   closeButton: { color: colors.muted, fontSize: 24, lineHeight: 26 },
   profileContent: { paddingHorizontal: 16, paddingBottom: 40 },
   profileCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14 },
   avatar: { width: 46, height: 46, borderRadius: radius, backgroundColor: colors.greenSoft, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: colors.green, fontSize: 16, fontWeight: "800" },
+  avatarText: { color: colors.green, fontSize: 16, fontWeight: "700" },
   profileName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   profileSub: { color: colors.muted, fontSize: 11, marginTop: 3 },
   walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9 },
@@ -1029,19 +1062,19 @@ const styles = StyleSheet.create({
   mutedLabel: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   amountLine: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   currencySign: { color: colors.text, fontSize: 26, fontWeight: "700", marginRight: 6 },
-  amountInput: { flex: 1, color: colors.text, fontSize: 34, fontWeight: "800", paddingVertical: 2, fontVariant: ["tabular-nums"] },
+  amountInput: { flex: 1, color: colors.text, fontSize: 34, fontWeight: "700", paddingVertical: 2, fontVariant: ["tabular-nums"] },
   usdcPill: { backgroundColor: colors.soft, borderRadius: radius, paddingHorizontal: 10, paddingVertical: 5, color: colors.text, fontSize: 12, fontWeight: "700", overflow: "hidden" },
   amountHint: { color: colors.muted, fontSize: 11, marginTop: 10 },
   compareExplainer: { flexDirection: "row", gap: 12, alignItems: "flex-start", padding: 14, borderRadius: radius, backgroundColor: colors.greenSoft, marginTop: 16 },
-  compareIcon: { color: colors.green, fontSize: 16, fontWeight: "800" },
-  compareTitle: { color: "#0E8A68", fontSize: 12, fontWeight: "700" },
-  compareCopy: { color: "#3E7B68", fontSize: 11, lineHeight: 16, marginTop: 3 },
+  compareIcon: { color: colors.green, fontSize: 16, fontWeight: "700" },
+  compareTitle: { color: colors.greenDeep, fontSize: 12, fontWeight: "700" },
+  compareCopy: { color: colors.greenMuted, fontSize: 11, lineHeight: 16, marginTop: 3 },
   bestSummary: { backgroundColor: colors.text, borderRadius: radius, padding: 16, marginTop: 8 },
-  bestSummaryLabel: { color: colors.green, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 },
-  bestSummaryValue: { color: colors.white, fontSize: 26, fontWeight: "800", marginTop: 6, fontVariant: ["tabular-nums"] },
-  bestSummaryMeta: { color: "#A7ABA8", fontSize: 11, marginTop: 4 },
+  bestSummaryLabel: { color: colors.green, fontSize: 10, fontWeight: "700", letterSpacing: 1.1 },
+  bestSummaryValue: { color: colors.white, fontSize: 26, fontWeight: "700", marginTop: 6, fontVariant: ["tabular-nums"] },
+  bestSummaryMeta: { color: colors.muted, fontSize: 11, marginTop: 4 },
   routeSectionTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, marginBottom: 4 },
-  livePill: { color: colors.green, fontSize: 10, fontWeight: "800", letterSpacing: 0.8, backgroundColor: colors.greenSoft, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4, overflow: "hidden" },
+  livePill: { color: colors.green, fontSize: 10, fontWeight: "700", letterSpacing: 0.8, backgroundColor: colors.greenSoft, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4, overflow: "hidden" },
   updatingText: { color: colors.green, fontSize: 11, fontWeight: "700", marginTop: 4, marginBottom: 2 },
   routeRow: { flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 13, marginTop: 8 },
   routeRowSelected: { borderColor: colors.green, borderWidth: 1.5 },
@@ -1050,16 +1083,17 @@ const styles = StyleSheet.create({
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
   routeTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   routeTitle: { color: colors.text, fontSize: 13, fontWeight: "700" },
-  bestBadge: { color: colors.white, backgroundColor: colors.green, fontSize: 9, fontWeight: "800", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
+  bestBadge: { color: colors.white, backgroundColor: colors.greenDeep, fontSize: 9, fontWeight: "700", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
   routeMeta: { color: colors.muted, fontSize: 10, marginTop: 3 },
   routeOutput: { color: colors.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   warningText: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  fieldError: { color: colors.red, fontSize: 11, fontWeight: "600", marginTop: 6 },
   quoteAgeText: { color: colors.muted, fontSize: 11, fontWeight: "600", marginTop: 10, textAlign: "center" },
   solscanLink: { marginTop: 12, paddingVertical: 6 },
-  solscanLinkText: { color: colors.green, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  solscanLinkText: { color: colors.greenDeep, fontSize: 13, fontWeight: "700", textAlign: "center" },
   reviewHero: { alignItems: "center", paddingVertical: 20 },
   reviewTicker: { color: colors.text, fontSize: 13, fontWeight: "700" },
-  reviewShares: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 6, fontVariant: ["tabular-nums"] },
+  reviewShares: { color: colors.text, fontSize: 28, fontWeight: "700", marginTop: 6, fontVariant: ["tabular-nums"] },
   reviewSub: { color: colors.muted, fontSize: 12, marginTop: 4 },
   reviewCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 4 },
   reviewRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -1073,8 +1107,8 @@ const styles = StyleSheet.create({
   switchCopy: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
   successState: { alignItems: "center", paddingTop: 60, paddingHorizontal: 20 },
   successIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: "center", justifyContent: "center" },
-  successIconText: { color: colors.green, fontSize: 30, fontWeight: "800" },
-  successTitle: { color: colors.text, fontSize: 19, fontWeight: "800", marginTop: 16 },
+  successIconText: { color: colors.green, fontSize: 30, fontWeight: "700" },
+  successTitle: { color: colors.text, fontSize: 19, fontWeight: "700", marginTop: 16 },
   successCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
   errorBanner: { color: colors.red, fontSize: 12, marginTop: 12, textAlign: "center" },
 })

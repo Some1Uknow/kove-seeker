@@ -55,5 +55,5 @@ const styles = StyleSheet.create({
   sparkline: { width: 43, height: 30, flexDirection: "row", alignItems: "flex-end", gap: 1 },
   sparkBar: { width: 2, borderRadius: 2, opacity: 0.72 },
   logoMark: { backgroundColor: colors.green, alignItems: "center", justifyContent: "center" },
-  logoMarkText: { color: colors.white, fontWeight: "800" },
+  logoMarkText: { color: colors.white, fontWeight: "700" },
 })

@@ -93,10 +93,9 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
     { id: "raydium", label: "Raydium", factor: 1, kind: "direct" as const },
     { id: "jupiter", label: "Jupiter", factor: 0.9988, kind: "meta" as const },
     { id: "orca", label: "Orca", factor: 0.9971, kind: "venue_isolated" as const },
-    { id: "titan", label: "Titan", factor: 0.9991, kind: "meta" as const },
   ]
   const routeLabelFor = (venue: { label: string; kind: "direct" | "meta" | "venue_isolated" }) =>
-    venue.kind === "direct" ? `${venue.label} direct pool` : venue.kind === "venue_isolated" ? `${venue.label} venue-isolated route` : `${venue.label} best route`
+    venue.kind === "direct" ? `${venue.label} direct pool` : venue.kind === "venue_isolated" ? `${venue.label} pool route` : `${venue.label} best route`
   const candidates: QuoteCandidate[] = stock.variants.flatMap((variant, variantIndex) =>
     venues.map((venue, venueIndex) => {
       const issuerFactor = variantIndex === 0 ? 1 : 0.998

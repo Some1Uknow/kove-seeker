@@ -1,14 +1,14 @@
 :root {
-  --app-bg: #fafaf8;
+  --app-bg: #ffffff;
   --app-surface: #ffffff;
-  --app-surface-soft: #fafaf8;
-  --app-text: #1a1917;
-  --app-muted: #5c5a54;
-  --app-border: #eeeeee;
-  --app-border-strong: #d9d9d4;
-  --app-green: #3b6d11;
-  --app-green-bg: #eaf3de;
-  --app-red: #a32d2d;
+  --app-surface-soft: #fafafa;
+  --app-text: #000000;
+  --app-muted: #666666;
+  --app-border: #eaeaea;
+  --app-border-strong: #d4d4d4;
+  --app-green: #0a0a0a;
+  --app-green-bg: #f5f5f5;
+  --app-red: #e5484d;
   --app-shadow: none;
 }
 
@@ -1803,11 +1803,11 @@ p {
 }
 
 .ms-provider-list button.active {
-  border-color: #1a1917;
+  border-color: #000000;
 }
 
 .ms-provider-list button.active span {
-  background: #3b6d11;
+  background: #0a0a0a;
 }
 
 .ms-provider-list em,

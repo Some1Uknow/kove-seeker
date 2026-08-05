@@ -62,7 +62,7 @@ function ChangeLabel({ value, suffix = "%" }: { value: number; suffix?: string }
 
 function Sparkline({
   points,
-  color = "#3b6d11",
+  color = "#0a0a0a",
   className = "",
 }: {
   points: number[]
@@ -855,8 +855,8 @@ function RealAssetChart({ asset, range }: { asset: Asset; range: string }) {
       crosshair: { mode: 1 },
     })
     const series = chart.addSeries(AreaSeries, {
-      lineColor: asset.change >= 0 ? "#3b6d11" : "#a32d2d",
-      topColor: asset.change >= 0 ? "rgba(59, 109, 17, 0.22)" : "rgba(163, 45, 45, 0.18)",
+      lineColor: asset.change >= 0 ? "#0a0a0a" : "#e5484d",
+      topColor: asset.change >= 0 ? "rgba(10, 10, 10, 0.12)" : "rgba(229, 72, 77, 0.14)",
       bottomColor: "rgba(255, 255, 255, 0)",
       lineWidth: 2,
     })
@@ -1365,7 +1365,7 @@ function PortfolioPage() {
         <section className="portfolio-grid">
           <div className="detail-panel price-panel">
             <h2>Equity curve</h2>
-            <Sparkline points={[42, 45, 44, 49, 52, 50, 56, 59, 62, 60, 66, 71, 76]} color="#1a1917" />
+            <Sparkline points={[42, 45, 44, 49, 52, 50, 56, 59, 62, 60, 66, 71, 76]} color="#0a0a0a" />
           </div>
           <div className="detail-panel">
             <h2>Allocation</h2>

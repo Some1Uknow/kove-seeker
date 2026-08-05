@@ -52,6 +52,6 @@ export default async function handler(request, response) {
     const message = error instanceof Error ? error.message : "Transaction failed"
     console.error("order submit error", error)
     await updateStoredOrder(orderId, "failed", { errorMessage: message })
-    return response.status(502).json({ error: message })
+    return response.status(502).json({ error: "The transaction could not be confirmed — check your profile before retrying" })
   }
 }

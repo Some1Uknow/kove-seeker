@@ -30,8 +30,10 @@ module.exports = {
     android: {
       package: "finance.kove.stocks",
       adaptiveIcon: {
+        foregroundImage: "./assets/icon.png",
         backgroundColor: "#F7F7F2",
       },
     },
+    icon: "./assets/icon.png",
   },
 }

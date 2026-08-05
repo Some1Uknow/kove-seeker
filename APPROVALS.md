@@ -73,3 +73,37 @@ made a safe default where noted, and you can override any of it.
 ## 5. Housekeeping
 - `launchctl` / Amphetamine for lid-close sleep: blocked inside the gateway agent;
   run those commands yourself in a terminal (see memory).
+
+## 12. Beta-launch mediums — resolved and deferred (2026-08-06)
+
+**Fixed in this pass** (commit follows): review screen now shows min-output (0.5% slippage), total cost
+(pay + network + Kove fee), and a live quote-validity countdown — signing is blocked on an expired quote and
+auto-refreshes (A18/M4) · holdings reload right after an order completes (A17) · wallet-connect errors now
+surface in Profile instead of silent no-ops (M5) · about-card disclosure is mode-aware (A21) · success screen
+links to Solscan when a signature exists (M7) · server errors are friendly, internals only logged (M1) ·
+index.html gained meta description, absolute og:image/twitter:image, og:url, and a noscript fallback (W5/W6) ·
+app icon from the brand mark (1024px adaptive, M6) · xStocks logo is now local, no hotlinked CDN (W10).
+
+**Deferred — needs your call or launch+1:**
+- **A19 — text contrast (WCAG AA):** muted `#7F8291` ~3.6:1 and brand green `#04B488` ~2.5:1 on white fail AA
+  for small text. Touches YOUR dictated DESIGN.md palette — changing tokens needs your sign-off. Options:
+  (a) keep palette as-is (brand-first, Groww-like), (b) darken only text-muted to ~`#5F6270` for small labels,
+  (c) full AA pass. Recommend (b) — visual change is subtle.
+- **M2 — order history auth** (anyone can read any wallet's orders via GET /api/orders): acceptable for beta
+  (public-chain data), revisit for launch+1 signing flow.
+- **M3 — idempotency keys on POST /api/orders:** server dedupe for double-submits. Client already blocks
+  re-signing (H9); add keys launch+1.
+- **M8 — re-auth check before signing** (MWA token may be stale after wallet app updates): launch+1.
+- **A15 — poll-failure warning** (quotes freeze silently mid-session): low impact, polling recovers next tick.
+- **A23 — unhandled AsyncStorage edge rejects:** cosmetic, guarded by .catch in hot paths.
+- **W14 — ~3MB unreferenced video assets in public/video-assets/:** prune when the landing-video strategy
+  is final (git history keeps them).
+- **W9 — bundle:** 610KB to 423KB already (dead wallet-adapter UI tree-shaken); optional later: lazy-load
+  lightweight-charts.
+- **W16 — keyboard a11y on locked catalog pages:** moot now that routes show Coming Soon.
+
+**Before invites go out (needs YOU):**
+- Confirm the production domain for the site (og:image currently `https://kove.finance/og.png` — swap to the
+  real URL on first deploy).
+- Physical-device test of the MWA buy flow: `pnpm --dir apps/mobile release:android` (KOVE_DEV_CLIENT=0 build,
+  secure-store + backup-off included). Emulator is not the same as a real wallet app.

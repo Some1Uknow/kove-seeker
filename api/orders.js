@@ -30,7 +30,11 @@ async function createOrder(request, response) {
   const variant = stock.variants.find((item) => item.id === candidate.variantId && item.mint === candidate.outputMint)
   if (!variant) return response.status(400).json({ error: "Issuer variant no longer matches the catalog" })
   try {
-    assertEligibility(countryCode, mode)
+    assertEligibility(countryCode, mode) // fail-closed gate — specific, user-facing error
+  } catch (error) {
+    return response.status(400).json({ error: error instanceof Error ? error.message : "Trading is not available in this country" })
+  }
+  try {
     await storeEligibility(walletAddress, countryCode)
     const inputAmountRaw = String(candidate.inputAmountRaw)
     if (mode === "fixture" || candidate.adapterKind === "fixture" || variant.mint.startsWith("fixture-")) {
@@ -51,7 +55,7 @@ async function createOrder(request, response) {
     return response.status(200).json({ order, serializedTransactions: built.serializedTransactions, executionMode: built.executionMode })
   } catch (error) {
     console.error("order create error", error)
-    return response.status(400).json({ error: error instanceof Error ? error.message : "Could not create order" })
+    return response.status(400).json({ error: "Could not create the order — try again" })
   }
 }
 

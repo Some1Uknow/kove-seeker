@@ -8,6 +8,7 @@ import {
   Image,
   KeyboardAvoidingView,
   LayoutAnimation,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -221,14 +222,27 @@ function ProfileSheet({
   visible,
   orders,
   ordersError,
+  demo,
   onClose,
 }: {
   visible: boolean
   orders: Order[]
   ordersError: boolean
+  demo: boolean
   onClose: () => void
 }) {
   const { address, connect, connecting, disconnect } = useKoveWallet()
+  const [connectError, setConnectError] = useState<string | null>(null)
+
+  function handleWalletPress() {
+    setConnectError(null)
+    if (address) {
+      disconnect().catch(() => setConnectError("Couldn't disconnect — try again"))
+    } else {
+      connect().catch(() => setConnectError("Couldn't connect — open your wallet app and try again"))
+    }
+  }
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.profilePage}>
@@ -249,7 +263,7 @@ function ProfileSheet({
             </View>
             <Pressable
               style={({ pressed }) => [styles.walletButton, pressed && styles.pressed]}
-              onPress={() => (address ? disconnect() : connect())}
+              onPress={handleWalletPress}
             >
               {connecting ? (
                 <ActivityIndicator size="small" color={colors.white} />
@@ -258,6 +272,7 @@ function ProfileSheet({
               )}
             </Pressable>
           </View>
+          {connectError && <Text style={styles.warningText}>{connectError}</Text>}
 
           <Text style={styles.sectionTitle}>Your orders</Text>
           <View style={styles.ordersCard}>
@@ -265,10 +280,11 @@ function ProfileSheet({
           </View>
 
           <View style={styles.aboutCard}>
-            <Text style={styles.aboutTitle}>Kove · demo build</Text>
+            <Text style={styles.aboutTitle}>Kove · {demo ? "demo build" : "beta build"}</Text>
             <Text style={styles.aboutCopy}>
-              Quotes and prices are fixture data until API keys are configured. Tokenized stocks are issuer products, not the
-              underlying registered shares.
+              {demo
+                ? "Quotes and prices are demo data until API keys are configured. Tokenized stocks are issuer products, not the underlying registered shares."
+                : "Live quotes and prices, routed across Jupiter, Raydium, Orca, and Titan. Tokenized stocks are issuer products, not the underlying registered shares."}
             </Text>
           </View>
         </ScrollView>
@@ -379,6 +395,23 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const [eligible, setEligible] = useState(false)
   const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
   const submittedRef = useRef<string | null>(null)
+  const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
+  const [nowMs, setNowMs] = useState(0)
+
+  useEffect(() => {
+    if (!visible) return
+    setCompletedOrder(null)
+  }, [visible])
+
+  // 1s tick while the user is on review/signing so the quote-age line stays honest.
+  useEffect(() => {
+    if (stage !== "review" && stage !== "signing") return
+    const interval = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(interval)
+  }, [stage])
+
+  const quoteExpiresAt = quote ? Date.parse(quote.expiresAt) : 0
+  const quoteExpired = Boolean(quote && nowMs > 0 && nowMs > quoteExpiresAt)
 
   useEffect(() => {
     if (visible) {
@@ -437,6 +470,11 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     if (!selected) return
     if (submittedRef.current) return setError("This order was already submitted — check your profile. Do not retry.")
     if (quote?.mode === "fixture") return setError("Demo mode — orders are not executed. Configure API keys for live trading.")
+    if (quoteExpired) {
+      setStage("routes")
+      await fetchQuotes(true)
+      return
+    }
     setError(null)
     setLoading(true)
     try {
@@ -449,6 +487,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
       submittedRef.current = built.order.id
       if (built.executionMode === "fixture") {
         setLastExecutionMode("fixture")
+        setCompletedOrder(built.order)
         onOrderComplete(built.order)
         setStage("success")
         return
@@ -457,6 +496,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
         const signed = await signTransactions(built.serializedTransactions)
         const result = await submitOrder(built.order.id, signed)
         setLastExecutionMode("live")
+        setCompletedOrder(result.order)
         onOrderComplete(result.order)
         setStage("success")
       } catch (submitError) {
@@ -470,7 +510,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     } finally {
       setLoading(false)
     }
-  }, [address, connect, countryCode, eligible, onOrderComplete, quote?.mode, selected, signTransactions])
+  }, [address, connect, countryCode, eligible, onOrderComplete, quote?.mode, quoteExpired, selected, signTransactions, fetchQuotes])
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -613,11 +653,39 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                       {selected.feeBps ? `≈ ${money(selected.estimatedKoveFeeUsd ?? 0, 4)} (${(selected.feeBps / 100).toFixed(2)}%)` : "—"}
                     </Text>
                   </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewLabel}>You receive at least</Text>
+                    <Text style={styles.reviewValue}>
+                      ≈{" "}
+                      {(
+                        (Number(selected.minOutputRaw ?? 0) / Math.max(1, Number(selected.outputAmountRaw))) *
+                        Number(selected.scaledOutput)
+                      ).toFixed(5)}{" "}
+                      shares (0.5% slippage)
+                    </Text>
+                  </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewLabel}>Total cost</Text>
+                    <Text style={styles.reviewValue}>
+                      ≈{" "}
+                      {money(
+                        Number(effectiveUsdc) +
+                          Number(selected.estimatedNetworkFeeUsd ?? 0) +
+                          Number(selected.estimatedKoveFeeUsd ?? 0),
+                        4,
+                      )}
+                    </Text>
+                  </View>
                   <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
                     <Text style={styles.reviewLabel}>Quote route</Text>
                     <Text style={styles.reviewValue}>{selected.routeLabel}</Text>
                   </View>
                 </View>
+                <Text style={[styles.quoteAgeText, quoteExpired && { color: colors.red }]}>
+                  {quoteExpired
+                    ? "Quote expired — sign to refresh"
+                    : `Quote refreshes live · valid ${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s`}
+                </Text>
                 <View style={styles.eligibilityCard}>
                   <Text style={styles.eligibilityTitle}>Eligibility confirmation</Text>
                   <Text style={styles.eligibilityCopy}>
@@ -641,11 +709,15 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                   </View>
                 </View>
                 <Pressable
-                  style={({ pressed }) => [styles.primaryButton, loading && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
+                  style={({ pressed }) => [styles.primaryButton, (loading || quoteExpired) && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
                   onPress={execute}
-                  disabled={loading}
+                  disabled={loading || quoteExpired}
                 >
-                  {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Sign & pay</Text>}
+                  {loading ? (
+                    <ActivityIndicator color={colors.white} />
+                  ) : (
+                    <Text style={styles.primaryButtonText}>{quoteExpired ? "Quote expired — tap to refresh" : "Sign & pay"}</Text>
+                  )}
                 </Pressable>
               </>
             )}
@@ -660,6 +732,14 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                     ? "Demo order — nothing was traded on-chain. Configure API keys to place real orders."
                     : "Your purchase is now visible in your profile. Confirmed token balances will appear in Holdings."}
                 </Text>
+                {completedOrder?.signature ? (
+                  <Pressable
+                    style={styles.solscanLink}
+                    onPress={() => Linking.openURL(`https://solscan.io/tx/${completedOrder.signature}`)}
+                  >
+                    <Text style={styles.solscanLinkText}>View on Solscan ↗</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable style={styles.primaryButton} onPress={onClose}>
                   <Text style={styles.primaryButtonText}>Done</Text>
                 </Pressable>
@@ -769,6 +849,7 @@ function KoveApp() {
 
   function orderComplete(order: Order) {
     setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)])
+    void load(true) // refresh holdings so the success promise ("balances appear in Holdings") is true
   }
 
   if (!apiConfigured) return <ConfigScreen onRetry={() => setApiConfigured(getApiConfig().configured)} />
@@ -815,7 +896,7 @@ function KoveApp() {
         )}
       </View>
       <SearchModal visible={searchOpen} stocks={stocks} onClose={() => setSearchOpen(false)} onSelect={setSelectedStock} />
-      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} demo={Boolean(demoBanner)} onClose={() => setProfileOpen(false)} />
       <StockDetailScreen
         stock={selectedStock}
         visible={Boolean(selectedStock) && !buyOpen}
@@ -973,6 +1054,9 @@ const styles = StyleSheet.create({
   routeMeta: { color: colors.muted, fontSize: 10, marginTop: 3 },
   routeOutput: { color: colors.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   warningText: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  quoteAgeText: { color: colors.muted, fontSize: 11, fontWeight: "600", marginTop: 10, textAlign: "center" },
+  solscanLink: { marginTop: 12, paddingVertical: 6 },
+  solscanLinkText: { color: colors.green, fontSize: 13, fontWeight: "700", textAlign: "center" },
   reviewHero: { alignItems: "center", paddingVertical: 20 },
   reviewTicker: { color: colors.text, fontSize: 13, fontWeight: "700" },
   reviewShares: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 6, fontVariant: ["tabular-nums"] },

@@ -69,7 +69,7 @@ export const categories: Array<{ id: AssetCategory | "portfolio"; label: string 
 
 export const USDC_LOGO_URL = "https://assets.coingecko.com/coins/images/6319/large/usdc.png"
 export const APPLE_LOGO_URL = stockLogo("apple.com")
-export const XSTOCKS_LOGO_URL = "https://pbs.twimg.com/profile_images/1924429945050120192/vytRzPuU_400x400.jpg"
+export const XSTOCKS_LOGO_URL = "/xstocks-mark.svg"
 export const ONDO_LOGO_URL = "https://assets.coingecko.com/coins/images/26580/large/ONDO.png"
 export const PAXG_LOGO_URL = "https://assets.coingecko.com/coins/images/9519/large/paxgold.png"
 export const SYRUP_USDC_LOGO_URL = "https://assets.coingecko.com/coins/images/33669/large/sUSDe-Symbol-Color.png"

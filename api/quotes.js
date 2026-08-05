@@ -42,6 +42,6 @@ export default async function handler(request, response) {
     return response.status(200).json(quote)
   } catch (error) {
     console.error("quote error", error)
-    return response.status(503).json({ error: error instanceof Error ? error.message : "Quotes unavailable" })
+    return response.status(503).json({ error: "Quotes unavailable — try again in a moment" })
   }
 }

@@ -42,6 +42,7 @@ export const fixtureStocks = [
 ]
 
 import { venueRegistry } from "./venues.js"
+import { getFeeBps, estimatedFeeUsd } from "./fees.js"
 
 function venueRouteLabel(adapter) {
   if (adapter.adapterKind === "direct") return `${adapter.label} direct pool`
@@ -84,6 +85,8 @@ export function fixtureQuoteCandidates(stock, inputAmountUsdc) {
       minOutputRaw: String(Math.floor(scaledOutput * 0.995 * 10 ** variant.decimals)),
       priceImpactBps: 8 + routeIndex * 4 + variantIndex * 2,
       estimatedNetworkFeeUsd: "0.0012",
+      feeBps: getFeeBps(),
+      estimatedKoveFeeUsd: Number(estimatedFeeUsd(input, getFeeBps()).toFixed(6)),
       expiresAt,
       executable: true,
     }

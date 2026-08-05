@@ -14,6 +14,8 @@ The trading backend degrades to labeled DEMO (fixture) mode when keys are missin
 | `DATABASE_URL` | Postgres persistence (orders, quotes, eligibility) | Your Postgres host |
 | `TRADING_ENABLED` | Set `true` to allow live order execution | — |
 | `ALLOWED_COUNTRY_CODES` | Comma-separated allowlist for live trading (e.g. `IN,AE`) | — |
+| `KOVE_FEE_BPS` | Platform fee in basis points (default `10` = 0.1%), single source of truth | — |
+| `KOVE_FEE_RECEIVER` | Wallet that receives the fee — sent as `feeReceiver` (Jupiter/Orca), `referrerWallet` (Raydium), `feeBps` (Titan) | Your Solana fee wallet |
 
 Copy `.env.example` to `.env.local` and fill in values. The catalog endpoint reports `reason: "missing-tokens-key" | "upstream-error" | "live"` so you can tell why DEMO mode is active.
 

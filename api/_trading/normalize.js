@@ -1,3 +1,5 @@
+import { getFeeBps, estimatedFeeUsd } from "./fees.js"
+
 function pow10(exponent) {
   return 10n ** BigInt(exponent)
 }
@@ -38,6 +40,7 @@ export function normalizeCandidate({ stock, variant, venue, venueLabel, routeLab
   const inputUsd = Number(inputAmountRaw) / 1_000_000
   const effectivePriceUsd = inputUsd / Number(scaledOutput)
   if (!Number.isFinite(effectivePriceUsd) || effectivePriceUsd <= 0) throw new Error("Provider returned a non-positive quote")
+  const feeBps = getFeeBps()
   return {
     id: `${variant.id}:${venue}`,
     assetId: stock.assetId,
@@ -57,6 +60,8 @@ export function normalizeCandidate({ stock, variant, venue, venueLabel, routeLab
     minOutputRaw: String(minOutputRaw ?? outputAmountRaw),
     priceImpactBps: Math.round(Number(priceImpactBps ?? 0)),
     estimatedNetworkFeeUsd,
+    feeBps,
+    estimatedKoveFeeUsd: Number(estimatedFeeUsd(inputUsd, feeBps).toFixed(6)),
     expiresAt,
     executable,
   }

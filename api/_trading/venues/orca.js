@@ -1,4 +1,5 @@
 import { normalizeCandidate } from "../normalize.js"
+import { getFeeBps, getFeeReceiver } from "../fees.js"
 import { USDC_MINT } from "./tokens.js"
 
 const JUPITER_BASE = "https://api.jup.ag"
@@ -10,6 +11,12 @@ async function fetchJson(url, init = {}, timeoutMs = 4_000) {
   return body
 }
 
+function feeParams() {
+  const receiver = getFeeReceiver()
+  if (!receiver) return {}
+  return { feeBps: String(getFeeBps()), feeReceiver: receiver }
+}
+
 export const orcaVenue = {
   key: "orca",
   label: "Orca",
@@ -18,7 +25,7 @@ export const orcaVenue = {
 
   async quote(stock, variant, inputAmountRaw) {
     if (!process.env.JUPITER_API_KEY) throw new Error("JUPITER_API_KEY is not configured")
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool" })
+    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool", ...feeParams() })
     const body = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } })
     return normalizeCandidate({
       stock, variant, venue: "orca", venueLabel: "Orca", routeLabel: "Orca venue-isolated route", adapterKind: "venue_isolated",
@@ -28,7 +35,7 @@ export const orcaVenue = {
   },
 
   async buildOrder(variant, inputAmountRaw, walletAddress) {
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool" })
+    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool", ...feeParams() })
     const quote = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } })
     const built = await fetchJson(`${JUPITER_BASE}/swap/v1/swap`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-api-key": process.env.JUPITER_API_KEY },

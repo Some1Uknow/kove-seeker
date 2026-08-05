@@ -1,4 +1,5 @@
 import { normalizeCandidate } from "../normalize.js"
+import { getFeeBps, getFeeReceiver } from "../fees.js"
 import { USDC_MINT } from "./tokens.js"
 
 const JUPITER_BASE = "https://api.jup.ag"
@@ -10,6 +11,12 @@ async function fetchJson(url, init = {}, timeoutMs = 4_000) {
   return body
 }
 
+function feeParams() {
+  const receiver = getFeeReceiver()
+  if (!receiver) return {}
+  return { feeBps: String(getFeeBps()), feeReceiver: receiver }
+}
+
 export const jupiterVenue = {
   key: "jupiter",
   label: "Jupiter",
@@ -18,7 +25,7 @@ export const jupiterVenue = {
 
   async quote(stock, variant, inputAmountRaw) {
     if (!process.env.JUPITER_API_KEY) throw new Error("JUPITER_API_KEY is not configured")
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw })
+    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, ...feeParams() })
     const body = await fetchJson(`${JUPITER_BASE}/swap/v2/order?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } })
     return normalizeCandidate({
       stock, variant, venue: "jupiter", venueLabel: "Jupiter", routeLabel: body.router ? `Jupiter ${body.router}` : "Jupiter best route", adapterKind: "meta",
@@ -28,7 +35,7 @@ export const jupiterVenue = {
   },
 
   async buildOrder(variant, inputAmountRaw, walletAddress) {
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, taker: walletAddress })
+    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, taker: walletAddress, ...feeParams() })
     const body = await fetchJson(`${JUPITER_BASE}/swap/v2/order?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } }, 7_000)
     if (!body.transaction || !body.requestId) throw new Error("Jupiter did not return a signable order")
     return { serializedTransactions: [body.transaction], executionMode: "jupiter_execute", providerContext: { requestId: body.requestId, lastValidBlockHeight: body.lastValidBlockHeight } }

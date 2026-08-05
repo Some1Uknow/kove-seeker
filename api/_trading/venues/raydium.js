@@ -1,4 +1,5 @@
 import { normalizeCandidate } from "../normalize.js"
+import { getFeeReceiver } from "../fees.js"
 import { USDC_MINT } from "./tokens.js"
 
 const RAYDIUM_BASE = "https://transaction-v1.raydium.io"
@@ -39,7 +40,7 @@ export const raydiumVenue = {
     if (!quote.success || !quote.data) throw new Error("Raydium quote expired")
     const built = await fetchJson(`${RAYDIUM_BASE}/transaction/swap-base-in`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wallet: walletAddress, swapResponse: quote, txVersion: "V0", computeUnitPriceMicroLamports: "200000", wrapSol: false, unwrapSol: false, inputAccount, outputAccount }),
+      body: JSON.stringify({ wallet: walletAddress, swapResponse: quote, txVersion: "V0", computeUnitPriceMicroLamports: "200000", wrapSol: false, unwrapSol: false, inputAccount, outputAccount, ...(getFeeReceiver() ? { referrerWallet: getFeeReceiver() } : {}) }),
     }, 7_000)
     const transactions = built.data ?? built.transactions ?? []
     const serializedTransactions = transactions.map((item) => item.transaction ?? item).filter((item) => typeof item === "string")

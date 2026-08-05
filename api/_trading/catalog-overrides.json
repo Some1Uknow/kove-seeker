@@ -1,0 +1,266 @@
+{
+  "version": 1,
+  "note": "Real tokenized stocks (xStocks on Solana). priceUsd is a fallback; catalog attempts live pricing (Titan) first.",
+  "assets": [
+    {
+      "assetId": "tesla",
+      "ticker": "TSLA",
+      "name": "Tesla Inc",
+      "priceUsd": 322.335,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "tesla:xstocks",
+          "symbol": "TSLA",
+          "mint": "2inRoG4DuMRRzZxAt913CCdNZCu2eGsDD9kZTrsj2DAZ",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "apple",
+      "ticker": "AAPL",
+      "name": "Apple Inc",
+      "priceUsd": 309.255,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "apple:xstocks",
+          "symbol": "AAPL",
+          "mint": "8bpRdBGPt354VfABL5xugP3pmYZ2tQjzRcqjg2kmwfbF",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "microsoft",
+      "ticker": "MSFT",
+      "name": "Microsoft Corporation",
+      "priceUsd": 488.06,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "microsoft:xstocks",
+          "symbol": "MSFT",
+          "mint": "3vhcrQfEn8ashuBfE82F3MtEDFcBCEFfFw1ZgM3xj1s8",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "mstr",
+      "ticker": "MSTR",
+      "name": "MicroStrategy Incorporated",
+      "priceUsd": 96.52,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "mstr:xstocks",
+          "symbol": "MSTR",
+          "mint": "ASwYCbLedk85mRdPnkzrUXbbYbwe26m71af9rzrhC2Qz",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "coin",
+      "ticker": "COIN",
+      "name": "Coinbase Global Inc",
+      "priceUsd": 150.43,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "coin:xstocks",
+          "symbol": "COIN",
+          "mint": "J25jdsEgTnAwB4nVq3dEQhwekbXCnVTGzFpVMPScXRgK",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "amd",
+      "ticker": "AMD",
+      "name": "Advanced Micro Devices",
+      "priceUsd": 486.88,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "amd:xstocks",
+          "symbol": "AMD",
+          "mint": "7grgNP3tAJh7DRELmotHzC5Efth4e4SoBvgmFYTX9jPB",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "amzn",
+      "ticker": "AMZN",
+      "name": "Amazon",
+      "priceUsd": 272.43,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "amzn:xstocks",
+          "symbol": "AMZN",
+          "mint": "3bjpzTTK49eP8m1bYxw6HYAFGtzyWjvEyGYcFS4gbRAx",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "gld",
+      "ticker": "GLD",
+      "name": "SPDR Gold Shares",
+      "priceUsd": 388.26,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "gld:xstocks",
+          "symbol": "GLD",
+          "mint": "9HyU5EEyPvkxeuekNUwsHzmMCJoiw8FZBGWaNih2oux1",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "googl",
+      "ticker": "GOOGL",
+      "name": "Google",
+      "priceUsd": 357,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "googl:xstocks",
+          "symbol": "GOOGL",
+          "mint": "7uzWUPC6XsWkgFAuDjpZgPVH9p3WqeKTvTJqLM1RXX6w",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "nflx",
+      "ticker": "NFLX",
+      "name": "Netflix",
+      "priceUsd": 73.675,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "nflx:xstocks",
+          "symbol": "NFLX",
+          "mint": "Hfbh3GU8AdYCw4stirFy2RPGtwQbbzToG2DgFozAymUb",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "nvidia",
+      "ticker": "NVDA",
+      "name": "NVIDIA",
+      "priceUsd": 219.32,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "nvidia:xstocks",
+          "symbol": "NVDA",
+          "mint": "GpM58T33eTrGEdHmeFnSVksJjJT6JVdTvim59ipTgTNh",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "spy",
+      "ticker": "SPY",
+      "name": "SPDR S&P 500 ETF",
+      "priceUsd": 769.975,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "spy:xstocks",
+          "symbol": "SPY",
+          "mint": "CS4tNS523VCLiTsGnYEAd6GqfrZNLtA14C98DC6gE47g",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    },
+    {
+      "assetId": "uber",
+      "ticker": "UBER",
+      "name": "Uber",
+      "priceUsd": 66.79,
+      "change24h": 0,
+      "sparkline": [],
+      "variants": [
+        {
+          "id": "uber:xstocks",
+          "symbol": "UBER",
+          "mint": "4kmVbBDCzYam3S4e9XqKQkLCEz16gu3dTTo65KbhShuv",
+          "decimals": 8,
+          "multiplier": "1",
+          "tokenProgram": "spl-token",
+          "issuer": "xstocks",
+          "issuerLabel": "xStocks"
+        }
+      ]
+    }
+  ]
+}

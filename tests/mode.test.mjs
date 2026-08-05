@@ -26,7 +26,9 @@ test("catalog reports missing-tokens-key reason when no key is configured", asyn
     const result = await getCatalog({ force: true })
     assert.equal(result.mode, "fixture")
     assert.equal(result.reason, "missing-tokens-key")
-    assert.deepEqual(result.stocks, fixtureStocks)
+    assert.ok(result.stocks.length > fixtureStocks.length, "override assets expand the catalog")
+    for (const stock of fixtureStocks) assert.ok(result.stocks.some((s) => s.assetId === stock.assetId), `base stock ${stock.assetId} present`)
+    assert.ok(result.stocks.some((s) => s.assetId === "coin"), "override-only assets present")
   } finally {
     if (previous !== undefined) process.env.TOKENS_API_KEY = previous
   }
@@ -42,7 +44,8 @@ test("catalog reports upstream-error reason when the tokens API fails", async ()
     }, () => getCatalog({ force: true }))
     assert.equal(result.mode, "fixture")
     assert.equal(result.reason, "upstream-error")
-    assert.deepEqual(result.stocks, fixtureStocks)
+    assert.ok(result.stocks.length > fixtureStocks.length, "override assets expand the catalog")
+    for (const stock of fixtureStocks) assert.ok(result.stocks.some((s) => s.assetId === stock.assetId), `base stock ${stock.assetId} present`)
   } finally {
     if (previous !== undefined) process.env.TOKENS_API_KEY = previous
   }
@@ -81,8 +84,10 @@ test("catalog reports live reason when the tokens API succeeds", async () => {
     const result = await withFetch(stub, () => getCatalog({ force: true }))
     assert.equal(result.mode, "live")
     assert.equal(result.reason, "live")
-    assert.equal(result.stocks.length, 1)
-    assert.equal(result.stocks[0].ticker, "AAPL")
+    assert.ok(result.stocks.length > 1, "live base merged with override assets")
+    assert.ok(result.stocks.some((s) => s.assetId === "apple"), "live asset present")
+    assert.ok(result.stocks.some((s) => s.assetId === "coin"), "override asset merged into live mode")
+    assert.equal(result.stocks.find((s) => s.assetId === "apple").ticker, "AAPL")
   } finally {
     if (previous !== undefined) process.env.TOKENS_API_KEY = previous
   }

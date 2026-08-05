@@ -24,9 +24,8 @@ export const orcaVenue = {
   fixtureFactor: 0.9971,
 
   async quote(stock, variant, inputAmountRaw) {
-    if (!process.env.JUPITER_API_KEY) throw new Error("JUPITER_API_KEY is not configured")
     const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool", ...feeParams() })
-    const body = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } })
+    const body = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, process.env.JUPITER_API_KEY ? { headers: { "x-api-key": process.env.JUPITER_API_KEY } } : {})
     return normalizeCandidate({
       stock, variant, venue: "orca", venueLabel: "Orca", routeLabel: "Orca venue-isolated route", adapterKind: "venue_isolated",
       inputAmountRaw, outputAmountRaw: body.outAmount, minOutputRaw: body.otherAmountThreshold,
@@ -36,9 +35,9 @@ export const orcaVenue = {
 
   async buildOrder(variant, inputAmountRaw, walletAddress) {
     const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", dexes: "Whirlpool", ...feeParams() })
-    const quote = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, { headers: { "x-api-key": process.env.JUPITER_API_KEY } })
+    const quote = await fetchJson(`${JUPITER_BASE}/swap/v1/quote?${params}`, process.env.JUPITER_API_KEY ? { headers: { "x-api-key": process.env.JUPITER_API_KEY } } : {})
     const built = await fetchJson(`${JUPITER_BASE}/swap/v1/swap`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-api-key": process.env.JUPITER_API_KEY },
+      method: "POST", headers: { "Content-Type": "application/json", ...(process.env.JUPITER_API_KEY ? { "x-api-key": process.env.JUPITER_API_KEY } : {}) },
       body: JSON.stringify({ quoteResponse: quote, userPublicKey: walletAddress, wrapAndUnwrapSol: false, dynamicComputeUnitLimit: true }),
     }, 7_000)
     if (!built.swapTransaction) throw new Error("Orca route did not return a signable transaction")

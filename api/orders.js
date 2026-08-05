@@ -1,6 +1,7 @@
 import { PublicKey } from "@solana/web3.js"
 import { findStock } from "./_trading/catalog.js"
 import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder, quoteSingle } from "./_trading/providers.js"
+import { rateLimit } from "./_trading/rate-limit.js"
 import { createStoredOrder, listStoredOrders, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
 
 const hardRestricted = new Set(["US", "GB", "CA", "AU"])
@@ -33,6 +34,7 @@ async function createOrder(request, response) {
     await storeEligibility(walletAddress, countryCode)
     const inputAmountRaw = String(candidate.inputAmountRaw)
     if (mode === "fixture" || candidate.adapterKind === "fixture" || variant.mint.startsWith("fixture-")) {
+      if (request.headers?.["x-demo-allowed"] !== "1") return response.status(403).json({ error: "Demo mode — orders are not executed. Configure API keys to enable live trading." })
       const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: candidate.scaledOutput, buildContext: { fixture: true } })
       const confirmed = await updateStoredOrder(order.id, "confirmed", { signature: null })
       return response.status(200).json({ order: confirmed, serializedTransactions: [], executionMode: "fixture" })
@@ -59,7 +61,12 @@ export default async function handler(request, response) {
     if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
     return response.status(200).json({ orders: await listStoredOrders(walletAddress) })
   }
-  if (request.method === "POST") return createOrder(request, response)
+  if (request.method === "POST") {
+    if (!rateLimit(request, { limit: 5, windowMs: 60_000 })) {
+      return response.status(429).json({ error: "Too many requests. Slow down." })
+    }
+    return createOrder(request, response)
+  }
   response.setHeader("Allow", "GET, POST")
   return response.status(405).json({ error: "Method not allowed" })
 }

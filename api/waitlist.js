@@ -1,4 +1,5 @@
 import { ensureWaitlistSchema, getPool, getWaitlistCount } from "./_waitlist-db.js"
+import { rateLimit } from "./_trading/rate-limit.js"
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -10,6 +11,9 @@ export default async function handler(request, response) {
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST")
     return response.status(405).json({ error: "Method not allowed" })
+  }
+  if (!rateLimit(request, { limit: 3, windowMs: 60_000 })) {
+    return response.status(429).json({ error: "Too many requests. Slow down." })
   }
 
   const email = normalizeEmail(request.body?.email)

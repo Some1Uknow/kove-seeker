@@ -1,6 +1,6 @@
 export const fixtureStocks = [
   {
-    assetId: "apple", ticker: "AAPL", name: "Apple", price: 214.38, change24h: 1.24,
+    assetId: "apple", ticker: "AAPL", name: "Apple", price: 309.255, change24h: 1.24,
     sparkline: [44, 46, 45, 48, 50, 49, 53, 55, 57, 56, 60, 62],
     variants: [
       { id: "apple:xstock", issuer: "xstocks", issuerLabel: "xStocks", symbol: "AAPLx", mint: "fixture-aaplx", decimals: 8, multiplier: "1", tokenProgram: "token-2022", stockVariantTier: "cash_redeemable" },
@@ -8,7 +8,7 @@ export const fixtureStocks = [
     ],
   },
   {
-    assetId: "nvidia", ticker: "NVDA", name: "Nvidia", price: 131.72, change24h: 3.41,
+    assetId: "nvidia", ticker: "NVDA", name: "Nvidia", price: 219.32, change24h: 3.41,
     sparkline: [31, 34, 37, 35, 39, 44, 48, 47, 52, 57, 61, 66],
     variants: [
       { id: "nvidia:xstock", issuer: "xstocks", issuerLabel: "xStocks", symbol: "NVDAx", mint: "fixture-nvdax", decimals: 8, multiplier: "1", tokenProgram: "token-2022" },
@@ -16,7 +16,7 @@ export const fixtureStocks = [
     ],
   },
   {
-    assetId: "tesla", ticker: "TSLA", name: "Tesla", price: 248.15, change24h: -2.18,
+    assetId: "tesla", ticker: "TSLA", name: "Tesla", price: 322.335, change24h: -2.18,
     sparkline: [62, 60, 58, 57, 59, 55, 51, 52, 50, 47, 49, 45],
     variants: [
       { id: "tesla:xstock", issuer: "xstocks", issuerLabel: "xStocks", symbol: "TSLAx", mint: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", decimals: 8, multiplier: "1", tokenProgram: "token-2022", stockVariantTier: "cash_redeemable" },
@@ -24,7 +24,7 @@ export const fixtureStocks = [
     ],
   },
   {
-    assetId: "microsoft", ticker: "MSFT", name: "Microsoft", price: 459.2, change24h: 0.67,
+    assetId: "microsoft", ticker: "MSFT", name: "Microsoft", price: 488.06, change24h: 0.67,
     sparkline: [50, 51, 50, 52, 53, 54, 53, 56, 55, 57, 58, 59],
     variants: [
       { id: "microsoft:xstock", issuer: "xstocks", issuerLabel: "xStocks", symbol: "MSFTx", mint: "fixture-msftx", decimals: 8, multiplier: "1", tokenProgram: "token-2022" },

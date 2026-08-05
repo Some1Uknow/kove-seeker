@@ -72,8 +72,16 @@ test("fixture order flow is jurisdiction-gated and never broadcasts", async () =
   assert.equal(restricted.status, 400)
   assert.match(restricted.body.error, /jurisdiction/i)
 
+  const demoDenied = await invoke(ordersHandler, {
+    method: "POST",
+    body: { candidate, countryCode: "IN", walletAddress: "11111111111111111111111111111111" },
+  })
+  assert.equal(demoDenied.status, 403)
+  assert.match(demoDenied.body.error, /Demo mode/i)
+
   const accepted = await invoke(ordersHandler, {
     method: "POST",
+    headers: { "x-demo-allowed": "1" },
     body: { candidate, countryCode: "IN", walletAddress: "11111111111111111111111111111111" },
   })
   assert.equal(accepted.status, 200)

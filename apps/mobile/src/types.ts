@@ -61,6 +61,7 @@ export type QuoteResponse = {
   warnings: string[]
   expiresAt: string
   mode: "live" | "fixture"
+  solUsd?: number | null
 }
 
 export type HoldingVariant = {
@@ -127,6 +128,7 @@ export type NewsItem = {
 }
 
 export type StockDetailData = {
+  source: "fixture" | "live"
   financials: StockFinancials
   news: NewsItem[]
   sentiment: { score: number; label: string }

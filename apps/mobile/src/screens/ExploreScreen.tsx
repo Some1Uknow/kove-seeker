@@ -94,11 +94,13 @@ function StockRow({ stock, onPress }: { stock: Stock; onPress: () => void }) {
 
 export function ExploreScreen({
   stocks,
+  loading,
   refreshing,
   onRefresh,
   onSelect,
 }: {
   stocks: Stock[]
+  loading: boolean
   refreshing: boolean
   onRefresh: () => void
   onSelect: (stock: Stock) => void
@@ -179,10 +181,20 @@ export function ExploreScreen({
       renderItem={({ item }) => <StockRow stock={item} onPress={() => onSelect(item)} />}
       ListHeaderComponent={header}
       ListEmptyComponent={
-        <View style={styles.empty}>
-          <ActivityIndicator color={colors.green} />
-          <Text style={styles.emptyText}>Loading stocks…</Text>
-        </View>
+        loading ? (
+          <View style={styles.empty}>
+            <ActivityIndicator color={colors.green} />
+            <Text style={styles.emptyText}>Loading stocks…</Text>
+          </View>
+        ) : (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No stocks available</Text>
+            <Text style={styles.emptyText}>Check your connection and try again.</Text>
+            <Pressable style={styles.retryButton} onPress={onRefresh}>
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        )
       }
       onEndReached={() => {
         if (visible < sorted.length) setVisible((count) => Math.min(count + PAGE_SIZE, sorted.length))
@@ -237,4 +249,7 @@ const styles = StyleSheet.create({
   rowChange: { fontSize: 10, marginTop: 4, fontWeight: "700", fontVariant: ["tabular-nums"] },
   empty: { alignItems: "center", paddingVertical: 60, gap: 10 },
   emptyText: { color: colors.muted, fontSize: 13 },
+  emptyTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  retryButton: { marginTop: 6, backgroundColor: colors.green, borderRadius: radius, paddingHorizontal: 20, paddingVertical: 10 },
+  retryButtonText: { color: colors.white, fontSize: 13, fontWeight: "700" },
 })

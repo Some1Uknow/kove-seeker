@@ -5,7 +5,7 @@ export const fixtureStocks: Stock[] = [
     assetId: "apple",
     ticker: "AAPL",
     name: "Apple",
-    price: 309.25,
+    price: 309.255,
     change24h: 1.24,
     sparkline: [44, 46, 45, 48, 50, 49, 53, 55, 57, 56, 60, 62],
     variants: [
@@ -31,7 +31,7 @@ export const fixtureStocks: Stock[] = [
     assetId: "tesla",
     ticker: "TSLA",
     name: "Tesla",
-    price: 322.33,
+    price: 322.335,
     change24h: -2.18,
     sparkline: [62, 60, 58, 57, 59, 55, 51, 52, 50, 47, 49, 45],
     variants: [
@@ -123,7 +123,7 @@ export const fixtureStocks: Stock[] = [
     assetId: "nflx",
     ticker: "NFLX",
     name: "Netflix",
-    price: 73.67,
+    price: 73.675,
     change24h: 0,
     sparkline: [36, 37, 38, 37, 39, 40, 39, 41, 42, 41, 43, 44],
     variants: [{ id: "nflx:xstocks", issuer: "xstocks", issuerLabel: "xStocks", symbol: "NFLX", mint: "Hfbh3GU8AdYCw4stirFy2RPGtwQbbzToG2DgFozAymUb", decimals: 8, multiplier: "1", tokenProgram: "spl-token" }],
@@ -132,7 +132,7 @@ export const fixtureStocks: Stock[] = [
     assetId: "spy",
     ticker: "SPY",
     name: "SPDR S&P 500",
-    price: 769.98,
+    price: 769.975,
     change24h: 0,
     sparkline: [50, 51, 50, 52, 53, 52, 54, 55, 54, 56, 57, 58],
     variants: [{ id: "spy:xstocks", issuer: "xstocks", issuerLabel: "xStocks", symbol: "SPY", mint: "CS4tNS523VCLiTsGnYEAd6GqfrZNLtA14C98DC6gE47g", decimals: 8, multiplier: "1", tokenProgram: "spl-token" }],
@@ -365,6 +365,7 @@ export const fixtureDetails: Record<string, StockDetailData> = Object.fromEntrie
     return [
       stock.assetId,
       {
+        source: "fixture",
         financials: seed.financials,
         sentiment: { score: seed.sentimentScore, label: seed.sentimentLabel },
         news: seed.news.map((item, newsIndex) => ({ ...item, id: `${stock.assetId}-n${newsIndex}` })),

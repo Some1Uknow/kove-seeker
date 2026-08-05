@@ -1,13 +1,38 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import { fixtureDetailFor, fixtureHoldings, fixtureOrders, fixtureStocks } from "./fixtures"
+import { fixtureDetailFor, fixtureStocks } from "./fixtures"
 import type { Holding, Order, QuoteCandidate, QuoteResponse, Stock, StockDetailData } from "./types"
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://10.0.2.2:3000"
+// ── API configuration ────────────────────────────────────────────────────
+// EXPO_PUBLIC_API_URL is required for release builds. In development the
+// Android-emulator loopback is used as a convenience default. Release builds
+// without a configured URL get a visible ConfigScreen — never silent fixture mode.
+const ENV_API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "")
+export const API_URL = ENV_API_URL ?? (__DEV__ ? "http://10.0.2.2:3000" : "")
+
+export function getApiConfig() {
+  return { configured: Boolean(API_URL), url: API_URL, isLocal: /^http:\/\//.test(API_URL) }
+}
+
+// ── Typed errors ──────────────────────────────────────────────────────────
+export class NetworkError extends Error {
+  constructor(message = "Network unavailable") {
+    super(message)
+    this.name = "NetworkError"
+  }
+}
+
+export class ApiUnconfiguredError extends NetworkError {
+  constructor() {
+    super("API not configured")
+    this.name = "ApiUnconfiguredError"
+  }
+}
 
 const CATALOG_CACHE_KEY = "kove_catalog_cache"
 const CATALOG_CACHE_TTL_MS = 5 * 60_000
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API_URL) throw new ApiUnconfiguredError()
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 8_000)
   try {
@@ -21,23 +46,27 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       throw new Error(typeof body.error === "string" ? body.error : `Request failed (${response.status})`)
     }
     return response.json() as Promise<T>
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw new NetworkError("Request timed out")
+    throw error
   } finally {
     clearTimeout(timeout)
   }
 }
 
-export async function getStocks(): Promise<{ stocks: Stock[]; mode: "live" | "fixture"; fromCache?: boolean }> {
+export async function getStocks(): Promise<{ stocks: Stock[]; mode: "live" | "fixture"; fromCache?: boolean; cachedAt?: number }> {
   try {
     const result = await request<{ stocks: Stock[]; mode: "live" | "fixture" }>("/api/stocks")
     AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ...result, cachedAt: Date.now() })).catch(() => {})
     return result
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiUnconfiguredError) throw error
     try {
       const cached = await AsyncStorage.getItem(CATALOG_CACHE_KEY)
       if (cached) {
         const parsed = JSON.parse(cached) as { stocks: Stock[]; mode: "live" | "fixture"; cachedAt: number }
         if (Date.now() - parsed.cachedAt < CATALOG_CACHE_TTL_MS) {
-          return { stocks: parsed.stocks, mode: parsed.mode, fromCache: true }
+          return { stocks: parsed.stocks, mode: parsed.mode, fromCache: true, cachedAt: parsed.cachedAt }
         }
       }
     } catch {
@@ -52,7 +81,7 @@ export async function getStockDetail(stock: Stock): Promise<StockDetailData> {
     const result = await request<{ detail: StockDetailData }>(`/api/stocks/${encodeURIComponent(stock.assetId)}/detail`)
     if (result?.detail) return result.detail
   } catch {
-    // server unavailable or endpoint not wired yet — fixture detail
+    // server unavailable or endpoint not wired yet — fixture detail (labeled)
   }
   return fixtureDetailFor(stock)
 }
@@ -106,41 +135,33 @@ function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {
     winnerId: candidates[0]?.id ?? null,
     candidates,
     sourcesChecked: ["jupiter", "raydium", "orca", "titan"],
-    warnings: ["Fixture quotes are active because live provider keys are not configured."],
+    warnings: ["Demo quotes — live provider keys are not configured or the server is unreachable."],
     expiresAt: expiry,
     mode: "fixture",
+    solUsd: null,
   }
 }
 
 export async function getQuotes(stock: Stock, amount: string, walletAddress?: string | null): Promise<QuoteResponse> {
   try {
-    return await request("/api/quotes", {
+    return await request<QuoteResponse>("/api/quotes", {
       method: "POST",
       body: JSON.stringify({ assetId: stock.assetId, inputAmountUsdc: amount, walletAddress }),
     })
-  } catch {
-    return fixtureQuotes(stock, amount)
+  } catch (error) {
+    if (error instanceof NetworkError) return fixtureQuotes(stock, amount)
+    throw error // server answered — surface its error (validation, no routes, …)
   }
 }
 
 export async function getHoldings(walletAddress?: string | null): Promise<Holding[]> {
-  if (!walletAddress) return fixtureHoldings
-  try {
-    const result = await request<{ holdings: Holding[] }>(`/api/holdings?walletAddress=${encodeURIComponent(walletAddress)}`)
-    return result.holdings
-  } catch {
-    return fixtureHoldings
-  }
+  if (!walletAddress) return [] // never show demo holdings to an unconnected user
+  return request<{ holdings: Holding[] }>(`/api/holdings?walletAddress=${encodeURIComponent(walletAddress)}`).then((result) => result.holdings)
 }
 
 export async function getOrders(walletAddress?: string | null): Promise<Order[]> {
-  if (!walletAddress) return fixtureOrders
-  try {
-    const result = await request<{ orders: Order[] }>(`/api/orders?walletAddress=${encodeURIComponent(walletAddress)}`)
-    return result.orders
-  } catch {
-    return fixtureOrders
-  }
+  if (!walletAddress) return [] // never show demo orders to an unconnected user
+  return request<{ orders: Order[] }>(`/api/orders?walletAddress=${encodeURIComponent(walletAddress)}`).then((result) => result.orders)
 }
 
 export async function createOrder(candidate: QuoteCandidate, countryCode: string, walletAddress: string) {

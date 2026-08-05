@@ -26,7 +26,7 @@ if (Platform.OS === "android" && UIManager?.setLayoutAnimationEnabledExperimenta
   UIManager.setLayoutAnimationEnabledExperimental(true)
 }
 
-import { createOrder, getHoldings, getOrders, getQuotes, getStocks, submitOrder } from "./src/api"
+import { ApiUnconfiguredError, createOrder, getApiConfig, getHoldings, getOrders, getQuotes, getStocks, submitOrder } from "./src/api"
 import { colors, radius } from "./src/theme"
 import type { Holding, Order, QuoteCandidate, QuoteResponse, Stock, StocksTab } from "./src/types"
 import { WalletProvider } from "./src/WalletContext"
@@ -37,7 +37,7 @@ import { LogoMark } from "./src/components/ui"
 
 const koveWordmark = require("../../src/assets/kove-wordmark.png")
 
-const SOL_USD = 73.97 // fixture SOL reference price (Titan live feed)
+const SOL_USD = 73.97 // demo fallback rate — the live rate comes from the server per quote (quote.solUsd)
 
 function money(value: number | string, digits = 2) {
   const numeric = Number(value)
@@ -94,7 +94,7 @@ function EmptyState({ title, copy, action }: { title: string; copy: string; acti
   )
 }
 
-function HoldingsView({ holdings, connected, onConnect }: { holdings: Holding[]; connected: boolean; onConnect: () => void }) {
+function HoldingsView({ holdings, connected, error, onRefresh, onConnect }: { holdings: Holding[]; connected: boolean; error: boolean; onRefresh: () => void; onConnect: () => void }) {
   const [expanded, setExpanded] = useState<string | null>(holdings[0]?.assetId ?? null)
   if (!connected) {
     return (
@@ -109,9 +109,25 @@ function HoldingsView({ holdings, connected, onConnect }: { holdings: Holding[];
       />
     )
   }
+  if (error) {
+    return (
+      <EmptyState
+        title="Couldn't load your holdings"
+        copy="The Solana RPC or API didn't respond. Pull to refresh and try again."
+        action={
+          <Pressable style={styles.primarySmall} onPress={onRefresh}>
+            <Text style={styles.primarySmallText}>Retry</Text>
+          </Pressable>
+        }
+      />
+    )
+  }
   const total = holdings.reduce((sum, holding) => sum + holding.valueUsd, 0)
   return (
-    <ScrollView contentContainerStyle={styles.scrollContent}>
+    <ScrollView
+      contentContainerStyle={styles.scrollContent}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={colors.green} />}
+    >
       <View style={styles.portfolioCard}>
         <Text style={styles.mutedLabelLight}>Current value</Text>
         <Text style={styles.portfolioValue}>{money(total)}</Text>
@@ -163,7 +179,8 @@ function HoldingsView({ holdings, connected, onConnect }: { holdings: Holding[];
   )
 }
 
-function OrdersList({ orders }: { orders: Order[] }) {
+function OrdersList({ orders, error }: { orders: Order[]; error: boolean }) {
+  if (error && orders.length === 0) return <Text style={styles.profileMuted}>Couldn't load your orders — pull to refresh.</Text>
   if (orders.length === 0) return <Text style={styles.profileMuted}>No orders yet. Your market buys will appear here.</Text>
   return (
     <View>
@@ -203,10 +220,12 @@ function OrdersList({ orders }: { orders: Order[] }) {
 function ProfileSheet({
   visible,
   orders,
+  ordersError,
   onClose,
 }: {
   visible: boolean
   orders: Order[]
+  ordersError: boolean
   onClose: () => void
 }) {
   const { address, connect, connecting, disconnect } = useKoveWallet()
@@ -242,7 +261,7 @@ function ProfileSheet({
 
           <Text style={styles.sectionTitle}>Your orders</Text>
           <View style={styles.ordersCard}>
-            <OrdersList orders={orders} />
+            <OrdersList orders={orders} error={ordersError} />
           </View>
 
           <View style={styles.aboutCard}>
@@ -358,6 +377,8 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const [error, setError] = useState<string | null>(null)
   const [countryCode, setCountryCode] = useState("")
   const [eligible, setEligible] = useState(false)
+  const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
+  const submittedRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (visible) {
@@ -366,12 +387,17 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
       setSelectedId(null)
       setError(null)
       setPayAsset("USDC")
-      AsyncStorage.getItem("kove_country_code").then((saved) => saved && setCountryCode(saved))
+      setLastExecutionMode(null)
+      submittedRef.current = null
+      AsyncStorage.getItem("kove_country_code")
+        .then((saved) => saved && setCountryCode(saved))
+        .catch(() => {})
     }
   }, [visible, stock.assetId])
 
   const selected = quote?.candidates.find((candidate) => candidate.id === selectedId) ?? null
-  const effectiveUsdc = payAsset === "SOL" ? Number(amount) * SOL_USD : Number(amount)
+  const solUsd = quote?.solUsd ?? SOL_USD // live rate from server; SOL_USD is the labeled demo fallback
+  const effectiveUsdc = payAsset === "SOL" ? Number(amount) * solUsd : Number(amount)
 
   const refreshingRef = useRef(false)
   const fetchQuotes = useCallback(
@@ -409,6 +435,8 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
 
   const execute = useCallback(async () => {
     if (!selected) return
+    if (submittedRef.current) return setError("This order was already submitted — check your profile. Do not retry.")
+    if (quote?.mode === "fixture") return setError("Demo mode — orders are not executed. Configure API keys for live trading.")
     setError(null)
     setLoading(true)
     try {
@@ -418,22 +446,31 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
       await AsyncStorage.setItem("kove_country_code", country)
       setStage("signing")
       const built = await createOrder(selected, country, walletAddress)
+      submittedRef.current = built.order.id
       if (built.executionMode === "fixture") {
+        setLastExecutionMode("fixture")
         onOrderComplete(built.order)
         setStage("success")
         return
       }
-      const signed = await signTransactions(built.serializedTransactions)
-      const result = await submitOrder(built.order.id, signed)
-      onOrderComplete(result.order)
-      setStage("success")
+      try {
+        const signed = await signTransactions(built.serializedTransactions)
+        const result = await submitOrder(built.order.id, signed)
+        setLastExecutionMode("live")
+        onOrderComplete(result.order)
+        setStage("success")
+      } catch (submitError) {
+        // The order may have landed on-chain even though the server call failed.
+        setError(`Order ${built.order.id.slice(0, 8)} was submitted — check your profile. Do not retry.`)
+        setStage("review")
+      }
     } catch (nextError) {
       setError(userError(nextError))
       setStage("review")
     } finally {
       setLoading(false)
     }
-  }, [address, connect, countryCode, eligible, onOrderComplete, selected, signTransactions])
+  }, [address, connect, countryCode, eligible, onOrderComplete, quote?.mode, selected, signTransactions])
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -485,7 +522,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                     <Text style={styles.usdcPill}>{payAsset}</Text>
                   </View>
                   <Text style={styles.amountHint}>
-                    Minimum 1 USDC · Market buy{payAsset === "SOL" ? ` · 1 SOL ≈ ${money(SOL_USD)}` : ""}
+                    Minimum 1 USDC · Market buy{payAsset === "SOL" ? ` · 1 SOL ≈ ${money(solUsd)}${quote?.solUsd ? "" : " (demo rate)"}` : ""}
                   </Text>
                 </View>
                 <View style={styles.compareExplainer}>
@@ -493,8 +530,8 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                   <View style={{ flex: 1 }}>
                     <Text style={styles.compareTitle}>Kove checks every combination</Text>
                     <Text style={styles.compareCopy}>
-                      {stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, Orca, and Titan —
-                      live, re-ranked every second.
+                      {stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, Orca, and
+                      Titan for the best price.
                     </Text>
                   </View>
                 </View>
@@ -513,14 +550,16 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                   <Text style={styles.bestSummaryLabel}>BEST QUOTE FOUND</Text>
                   <Text style={styles.bestSummaryValue}>{selected ? Number(selected.scaledOutput).toFixed(5) : "—"} shares</Text>
                   <Text style={styles.bestSummaryMeta}>
-                    for {money(effectiveUsdc)} · refreshes before signing
+                    for {money(effectiveUsdc)}
+                    {quote.mode === "live" ? " · refreshes before signing" : " · demo quotes — not live"}
                   </Text>
                 </View>
                 <View style={styles.routeSectionTitle}>
                   <Text style={styles.sectionTitle}>Compare routes</Text>
                   <Text style={styles.livePill}>{quote.mode === "live" ? "LIVE" : "DEMO"}</Text>
                 </View>
-                {loading && <Text style={styles.updatingText}>Updating every second…</Text>}
+                {loading && quote.mode === "live" && <Text style={styles.updatingText}>Updating every second…</Text>}
+                {quote.mode === "fixture" && <Text style={styles.warningText}>Demo quotes — no live venue was checked. Buying is disabled in demo mode.</Text>}
                 {quote.candidates.map((candidate) => (
                   <RouteRow
                     key={candidate.id}
@@ -617,7 +656,9 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                 </View>
                 <Text style={styles.successTitle}>Order submitted</Text>
                 <Text style={styles.successCopy}>
-                  Your purchase is now visible in your profile. Confirmed token balances will appear in Holdings.
+                  {lastExecutionMode === "fixture"
+                    ? "Demo order — nothing was traded on-chain. Configure API keys to place real orders."
+                    : "Your purchase is now visible in your profile. Confirmed token balances will appear in Holdings."}
                 </Text>
                 <Pressable style={styles.primaryButton} onPress={onClose}>
                   <Text style={styles.primaryButtonText}>Done</Text>
@@ -632,6 +673,21 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   )
 }
 
+function ConfigScreen({ onRetry }: { onRetry: () => void }) {
+  return (
+    <SafeAreaView style={styles.splash}>
+      <LogoMark size={56} />
+      <Text style={styles.configTitle}>Kove API not configured</Text>
+      <Text style={styles.configCopy}>
+        Set EXPO_PUBLIC_API_URL to your Kove API endpoint and rebuild the app. Release builds require an https API URL.
+      </Text>
+      <Pressable style={styles.primarySmall} onPress={onRetry}>
+        <Text style={styles.primarySmallText}>Retry</Text>
+      </Pressable>
+    </SafeAreaView>
+  )
+}
+
 function KoveApp() {
   const wallet = useKoveWallet()
   const [stocks, setStocks] = useState<Stock[]>([])
@@ -641,7 +697,11 @@ function KoveApp() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [offline, setOffline] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [demoBanner, setDemoBanner] = useState<string | null>(null)
+  const [cacheAgeMin, setCacheAgeMin] = useState<number | null>(null)
+  const [holdingsError, setHoldingsError] = useState(false)
+  const [ordersError, setOrdersError] = useState(false)
+  const [apiConfigured, setApiConfigured] = useState(getApiConfig().configured)
   const [searchOpen, setSearchOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [selectedStock, setSelectedStock] = useState<Stock | null>(null)
@@ -652,15 +712,42 @@ function KoveApp() {
       if (isRefresh) setRefreshing(true)
       else setLoading(true)
       try {
-        const [catalog, nextHoldings, nextOrders] = await Promise.all([
+        const [catalogResult, holdingsResult, ordersResult] = await Promise.allSettled([
           getStocks(),
           getHoldings(wallet.address),
           getOrders(wallet.address),
         ])
-        setStocks(catalog.stocks)
-        setHoldings(nextHoldings)
-        setOrders(nextOrders)
-        if (catalog.mode === "fixture") setNotice("Demo data · configure API keys for live catalog and quotes")
+        if (catalogResult.status === "fulfilled") {
+          setStocks(catalogResult.value.stocks)
+          if (catalogResult.value.fromCache && catalogResult.value.cachedAt) {
+            setCacheAgeMin(Math.max(1, Math.round((Date.now() - catalogResult.value.cachedAt) / 60_000)))
+          } else {
+            setCacheAgeMin(null)
+          }
+          if (catalogResult.value.mode === "fixture") {
+            setDemoBanner("Demo data — configure API keys for the live catalog and quotes")
+          } else if (catalogResult.value.fromCache) {
+            setDemoBanner("Offline — showing cached catalog data")
+          } else {
+            setDemoBanner(null)
+          }
+        } else if (catalogResult.reason instanceof ApiUnconfiguredError) {
+          setApiConfigured(false)
+        } else {
+          setDemoBanner("Couldn't load the stock catalog — check your connection")
+        }
+        if (holdingsResult.status === "fulfilled") {
+          setHoldings(holdingsResult.value)
+          setHoldingsError(false)
+        } else {
+          setHoldingsError(Boolean(wallet.address))
+        }
+        if (ordersResult.status === "fulfilled") {
+          setOrders(ordersResult.value)
+          setOrdersError(false)
+        } else {
+          setOrdersError(Boolean(wallet.address))
+        }
       } finally {
         setLoading(false)
         setRefreshing(false)
@@ -684,7 +771,8 @@ function KoveApp() {
     setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)])
   }
 
-  if (loading) return <Splash />
+  if (!apiConfigured) return <ConfigScreen onRetry={() => setApiConfigured(getApiConfig().configured)} />
+  if (loading && stocks.length === 0) return <Splash />
 
   return (
     <SafeAreaView style={styles.app} edges={["top"]}>
@@ -706,20 +794,28 @@ function KoveApp() {
           </Pressable>
         </View>
       </View>
-      {notice && (
-        <Pressable style={styles.noticeBanner} onPress={() => setNotice(null)}>
+      {demoBanner && (
+        <View style={styles.noticeBanner}>
           <View style={styles.demoDot} />
-          <Text style={styles.noticeText}>{notice}</Text>
-          <Text style={styles.noticeClose}>×</Text>
-        </Pressable>
+          <Text style={styles.noticeText}>{demoBanner}</Text>
+        </View>
+      )}
+      {cacheAgeMin !== null && (
+        <View style={styles.cacheBanner}>
+          <Text style={styles.cacheText}>Prices updated {cacheAgeMin} min ago · offline data</Text>
+        </View>
       )}
       <SegmentTabs active={tab} onChange={setTab} />
       <View style={{ flex: 1 }}>
-        {tab === "explore" && <ExploreScreen stocks={stocks} refreshing={refreshing} onRefresh={() => load(true)} onSelect={setSelectedStock} />}
-        {tab === "holdings" && <HoldingsView holdings={holdings} connected={Boolean(wallet.address)} onConnect={() => wallet.connect()} />}
+        {tab === "explore" && (
+          <ExploreScreen stocks={stocks} loading={loading} refreshing={refreshing} onRefresh={() => load(true)} onSelect={setSelectedStock} />
+        )}
+        {tab === "holdings" && (
+          <HoldingsView holdings={holdings} connected={Boolean(wallet.address)} error={holdingsError} onRefresh={() => load(true)} onConnect={() => wallet.connect().catch(() => {})} />
+        )}
       </View>
       <SearchModal visible={searchOpen} stocks={stocks} onClose={() => setSearchOpen(false)} onSelect={setSelectedStock} />
-      <ProfileSheet visible={profileOpen} orders={orders} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} onClose={() => setProfileOpen(false)} />
       <StockDetailScreen
         stock={selectedStock}
         visible={Boolean(selectedStock) && !buyOpen}
@@ -742,14 +838,17 @@ export default function App() {
 }
 
 const legacyStyles = StyleSheet.create({
-  splash: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
+  splash: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
   splashCopy: { marginTop: 14, color: colors.muted, fontSize: 14 },
+  configTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginTop: 18 },
+  configCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
   offlineBanner: { backgroundColor: colors.text, paddingVertical: 8, alignItems: "center" },
   offlineText: { color: colors.white, fontSize: 12, fontWeight: "600" },
   noticeBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 9, paddingHorizontal: 12, flexDirection: "row", borderRadius: radius, backgroundColor: colors.greenSoft, alignItems: "center" },
   demoDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green, marginRight: 8 },
   noticeText: { color: "#0E8A68", flex: 1, fontSize: 11, lineHeight: 15, fontWeight: "600" },
-  noticeClose: { color: "#0E8A68", fontSize: 18, paddingLeft: 8 },
+  cacheBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: radius, backgroundColor: colors.soft, alignItems: "center" },
+  cacheText: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   segmentTabs: { flexDirection: "row", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
   segmentTab: { flex: 1, minHeight: 46, alignItems: "center", justifyContent: "center" },
   segmentTabText: { fontSize: 13, color: colors.muted, fontWeight: "600" },

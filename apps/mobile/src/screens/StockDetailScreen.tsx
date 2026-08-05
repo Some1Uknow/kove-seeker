@@ -23,12 +23,23 @@ function timeAgo(minutesAgo: number) {
   return `${Math.round(hours / 24)}d ago`
 }
 
-function SentimentMeter({ score, label }: { score: number; label: string }) {
+function DemoChip() {
+  return (
+    <View style={styles.demoChip}>
+      <Text style={styles.demoChipText}>DEMO DATA</Text>
+    </View>
+  )
+}
+
+function SentimentMeter({ score, label, demo }: { score: number; label: string; demo?: boolean }) {
   const clamped = Math.max(1, Math.min(10, score))
   return (
     <View style={styles.sentimentCard}>
       <View style={styles.sentimentHeader}>
-        <Text style={styles.cardTitle}>Market sentiment</Text>
+        <View style={styles.sectionTitleRow}>
+          <Text style={styles.cardTitle}>Market sentiment</Text>
+          {demo && <DemoChip />}
+        </View>
         <Text style={[styles.sentimentLabel, { color: clamped >= 6 ? colors.green : clamped <= 4 ? colors.red : colors.text }]}>
           {label} · {clamped}/10
         </Text>
@@ -169,11 +180,14 @@ export function StockDetailScreen({
 
           {detail && (
             <>
-              <SentimentMeter score={detail.sentiment.score} label={detail.sentiment.label} />
+              <SentimentMeter score={detail.sentiment.score} label={detail.sentiment.label} demo={detail.source === "fixture"} />
 
               {stats.length > 0 && (
                 <View style={styles.section}>
-                  <Text style={styles.cardTitle}>Financials</Text>
+                  <View style={styles.sectionTitleRow}>
+                    <Text style={styles.cardTitle}>Financials</Text>
+                    {detail.source === "fixture" && <DemoChip />}
+                  </View>
                   <View style={styles.statsGrid}>
                     {stats.map((stat) => (
                       <StatCell key={stat.label} label={stat.label} value={stat.value} highlight={stat.label === "Market cap"} />
@@ -223,7 +237,10 @@ export function StockDetailScreen({
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.cardTitle}>News</Text>
+                <View style={styles.sectionTitleRow}>
+                  <Text style={styles.cardTitle}>News</Text>
+                  {detail.source === "fixture" && <DemoChip />}
+                </View>
                 {detail.news.map((item) => (
                   <View key={item.id} style={styles.newsRow}>
                     <View style={styles.newsDot} />
@@ -235,6 +252,9 @@ export function StockDetailScreen({
                     </View>
                   </View>
                 ))}
+                {detail.source === "fixture" && (
+                  <Text style={styles.demoFootnote}>Financials, news, and sentiment are illustrative demo data until live market data is wired.</Text>
+                )}
               </View>
             </>
           )}
@@ -282,6 +302,10 @@ const styles = StyleSheet.create({
   meterScale: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
   meterScaleText: { color: colors.muted, fontSize: 10 },
   section: { marginTop: 18 },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  demoChip: { backgroundColor: colors.soft, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  demoChipText: { color: colors.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
+  demoFootnote: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 10 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   statCell: { width: "48%", backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 12 },
   statLabel: { color: colors.muted, fontSize: 11 },

@@ -25,7 +25,7 @@ Direction: **extremely minimal, light themed, Groww-family blend** (teal primary
 - No bottom nav (removed).
 
 ### 2. Explore
-- **Trending stocks**: square tiles, 2 per row. First tile is a **hero** (spans 2 rows: big logo, ticker, name, price, change). Remaining tiles: logo mark, ticker, price, change chip. Real logos via `logoUrl` when configured (TokenZPI — user to configure later; fallback = ticker mark). "Trending" = top movers by |change24h|, top one becomes hero.
+- **Trending stocks**: square tiles, 2 per row. First tile is a **hero** (spans 2 rows: big logo, ticker, name, price, change). Remaining tiles: logo mark, ticker, price, change chip. Real logos via `logoUrl` — sourced from the **Tokens.xyz API** (token list includes logos; server enriches stocks once `TOKENS_API_KEY` is configured; fallback = ticker mark). "Trending" = top movers by |change24h|, top one becomes hero.
 - **Sort button** above the full list; tap → small dropdown: `Alphabetical · Price · Top gainer · Top loser` (checkmark on active). Default Alphabetical.
 - **Full stock list**: vertical rows (mark, ticker, name, sparkline, price, change), **infinite scroll** (paginated 20/batch, FlatList `onEndReached`), pull-to-refresh, **cached** (AsyncStorage, 5-min TTL, offline fallback to cache).
 

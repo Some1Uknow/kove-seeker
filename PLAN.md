@@ -1,7 +1,16 @@
 # Kove Development Plan — Modular Catalog, Venue Registry & Titan Integration
 
 > **Status:** Active — implemented task-by-task with TDD (RED → GREEN → REFACTOR, commit per task).
-> **Test command:** `pnpm test:trading` (node --test over `tests/`)
+> **Test command:** `pnpm test:trading` (node --test over `tests/`) — currently **45/45 passing**.
+>
+> **Completed since this plan was written** (all committed, TDD):
+> - Phase 0–3 ✅ (catalog mode reasons, issuer registry, venue registry + facade, Titan venue)
+> - Fee pipeline ✅ — central `KOVE_FEE_BPS`/`KOVE_FEE_RECEIVER`, wired as `feeBps`+`feeReceiver` (Jupiter/Orca), `referrerWallet` (Raydium — verified in their OpenAPI), `feeBps` (Titan)
+> - Live routing ✅ — mobile re-quotes every 1.2s with animated rank leaderboard; fee shown per route + in review
+> - Phase 4 ✅ — `catalog-overrides.json` (data-driven assets, zero code), merge into both modes, Titan price enrichment (best-effort, cached), seeded with 13 real xStocks tokens (real mints from the canonical Solana token list, prices seeded from market close)
+> - Vercel-style web UI ✅ — monochrome palette (black primary, white bg, flat), Geist
+> - Mobile demo catalog ✅ — matches server (14 assets, real mints)
+> - **Approval queue:** `APPROVALS.md` (tokens.xyz key, TITAN_API_KEY, KOVE_FEE_RECEIVER, design overrides)
 
 **Goal:** Make Kove's stock catalog and venue layer fully modular — adding assets or issuers requires **zero code changes**, and adding a trading venue requires one small adapter module + one registry entry. Ship Titan Exchange support and fix the live-catalog fallback along the way.
 

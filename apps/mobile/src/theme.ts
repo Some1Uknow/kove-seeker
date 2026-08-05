@@ -1,13 +1,15 @@
 export const colors = {
-  background: "#F6F7F5",
+  background: "#F7F7F9",
   surface: "#FFFFFF",
-  text: "#171A18",
-  muted: "#717773",
-  border: "#E4E8E5",
-  soft: "#EFF2EF",
-  green: "#00A86B",
-  greenSoft: "#E3F7EE",
-  red: "#D84A4A",
-  black: "#171A18",
+  text: "#1F2023",
+  muted: "#7F8291",
+  border: "#E9E9EB",
+  soft: "#F5F5F6",
+  green: "#04B488",
+  greenSoft: "#E1F8F1",
+  red: "#D02C37",
+  black: "#1F2023",
   white: "#FFFFFF",
 }
+
+export const radius = 8

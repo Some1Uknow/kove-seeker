@@ -1,7 +1,11 @@
-import { fixtureHoldings, fixtureOrders, fixtureStocks } from "./fixtures"
-import type { Holding, Order, QuoteCandidate, QuoteResponse, Stock } from "./types"
+import AsyncStorage from "@react-native-async-storage/async-storage"
+import { fixtureDetailFor, fixtureHoldings, fixtureOrders, fixtureStocks } from "./fixtures"
+import type { Holding, Order, QuoteCandidate, QuoteResponse, Stock, StockDetailData } from "./types"
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://10.0.2.2:3000"
+
+const CATALOG_CACHE_KEY = "kove_catalog_cache"
+const CATALOG_CACHE_TTL_MS = 5 * 60_000
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController()
@@ -22,12 +26,35 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
-export async function getStocks(): Promise<{ stocks: Stock[]; mode: "live" | "fixture" }> {
+export async function getStocks(): Promise<{ stocks: Stock[]; mode: "live" | "fixture"; fromCache?: boolean }> {
   try {
-    return await request("/api/stocks")
+    const result = await request<{ stocks: Stock[]; mode: "live" | "fixture" }>("/api/stocks")
+    AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ...result, cachedAt: Date.now() })).catch(() => {})
+    return result
   } catch {
+    try {
+      const cached = await AsyncStorage.getItem(CATALOG_CACHE_KEY)
+      if (cached) {
+        const parsed = JSON.parse(cached) as { stocks: Stock[]; mode: "live" | "fixture"; cachedAt: number }
+        if (Date.now() - parsed.cachedAt < CATALOG_CACHE_TTL_MS) {
+          return { stocks: parsed.stocks, mode: parsed.mode, fromCache: true }
+        }
+      }
+    } catch {
+      // cache unreadable — fall through to fixtures
+    }
     return { stocks: fixtureStocks, mode: "fixture" }
   }
+}
+
+export async function getStockDetail(stock: Stock): Promise<StockDetailData> {
+  try {
+    const result = await request<{ detail: StockDetailData }>(`/api/stocks/${encodeURIComponent(stock.assetId)}/detail`)
+    if (result?.detail) return result.detail
+  } catch {
+    // server unavailable or endpoint not wired yet — fixture detail
+  }
+  return fixtureDetailFor(stock)
 }
 
 function fixtureQuotes(stock: Stock, amount: string): QuoteResponse {

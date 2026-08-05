@@ -1,4 +1,4 @@
-import type { Holding, Order, Stock } from "./types"
+import type { ChartRange, Holding, NewsItem, Order, Stock, StockDetailData, StockFinancials } from "./types"
 
 export const fixtureStocks: Stock[] = [
   {
@@ -178,3 +178,202 @@ export const fixtureOrders: Order[] = [
     createdAt: new Date(Date.now() - 86_400_000).toISOString(),
   },
 ]
+
+// ── Deterministic detail data (fixture mode) ──────────────────────────────
+// History is generated once at module load from a seeded PRNG so every render
+// shows the same chart. Financials/news are fixture placeholders; a real
+// finance API (Yahoo/Stooq) swaps in later — see APPROVALS.md.
+
+function seededRandom(seed: number) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const RANGE_POINTS: Record<ChartRange, number> = { "1D": 24, "1W": 32, "1M": 30, "1Y": 52, "5Y": 60 }
+const RANGE_SPREAD: Record<ChartRange, number> = { "1D": 0.015, "1W": 0.045, "1M": 0.09, "1Y": 0.28, "5Y": 0.6 }
+
+function buildHistory(seed: number, price: number): Record<ChartRange, number[]> {
+  const history = {} as Record<ChartRange, number[]>
+  ;(Object.keys(RANGE_POINTS) as ChartRange[]).forEach((range) => {
+    const points = RANGE_POINTS[range]
+    const random = seededRandom(seed + range.charCodeAt(0) * 31)
+    const series: number[] = []
+    let value = price * (1 - RANGE_SPREAD[range] / 2)
+    for (let index = 0; index < points; index += 1) {
+      value *= 1 + (random() - 0.48) * RANGE_SPREAD[range] * 1.6
+      series.push(Number(value.toFixed(2)))
+    }
+    series[series.length - 1] = price
+    history[range] = series
+  })
+  return history
+}
+
+type DetailSeed = {
+  financials: StockFinancials
+  sentimentScore: number
+  sentimentLabel: string
+  news: Omit<NewsItem, "id">[]
+}
+
+const detailSeeds: Record<string, DetailSeed> = {
+  apple: {
+    financials: { marketCapUsd: 3_420_000_000_000, peRatio: 33.5, dividendYieldPct: 0.44, volume: 48_200_000, avgVolume: 52_100_000, week52High: 312.4, week52Low: 164.8, sector: "Consumer Electronics" },
+    sentimentScore: 8, sentimentLabel: "Bullish",
+    news: [
+      { title: "Analysts lift Apple price targets after services revenue beats", source: "Bloomberg", minutesAgo: 34 },
+      { title: "Apple supplier checks point to strong iPhone cycle", source: "CNBC", minutesAgo: 180 },
+      { title: "Institutional buying picks up ahead of earnings", source: "Reuters", minutesAgo: 420 },
+    ],
+  },
+  nvidia: {
+    financials: { marketCapUsd: 5_210_000_000_000, peRatio: 45.2, dividendYieldPct: 0.03, volume: 213_400_000, avgVolume: 228_700_000, week52High: 221.9, week52Low: 74.6, sector: "Semiconductors" },
+    sentimentScore: 9, sentimentLabel: "Strongly Bullish",
+    news: [
+      { title: "Nvidia data-center backlog extends into next year", source: "Reuters", minutesAgo: 52 },
+      { title: "Hyperscaler capex outlook boosts GPU demand", source: "WSJ", minutesAgo: 210 },
+      { title: "New accelerator roadmap draws analyst praise", source: "Benzinga", minutesAgo: 540 },
+    ],
+  },
+  tesla: {
+    financials: { marketCapUsd: 1_030_000_000_000, peRatio: 118.2, dividendYieldPct: null, volume: 92_300_000, avgVolume: 101_500_000, week52High: 331.2, week52Low: 138.9, sector: "Automotive" },
+    sentimentScore: 3, sentimentLabel: "Bearish",
+    news: [
+      { title: "Tesla deliveries miss estimates, shares slip", source: "Bloomberg", minutesAgo: 75 },
+      { title: "Margin pressure persists as price cuts continue", source: "CNBC", minutesAgo: 260 },
+      { title: "Robotaxi timeline questioned by analysts", source: "Reuters", minutesAgo: 600 },
+    ],
+  },
+  microsoft: {
+    financials: { marketCapUsd: 3_610_000_000_000, peRatio: 36.8, dividendYieldPct: 0.68, volume: 21_900_000, avgVolume: 23_400_000, week52High: 491.2, week52Low: 312.5, sector: "Software" },
+    sentimentScore: 7, sentimentLabel: "Bullish",
+    news: [
+      { title: "Azure growth accelerates on AI workloads", source: "Reuters", minutesAgo: 41 },
+      { title: "Microsoft cloud margins expand despite capex", source: "WSJ", minutesAgo: 200 },
+      { title: "Copilot adoption drives seat expansion", source: "CNBC", minutesAgo: 480 },
+    ],
+  },
+  meta: {
+    financials: { marketCapUsd: 1_550_000_000_000, peRatio: 28.9, dividendYieldPct: 0.33, volume: 14_100_000, avgVolume: 15_800_000, week52High: 618.9, week52Low: 382.4, sector: "Internet Content" },
+    sentimentScore: 7, sentimentLabel: "Bullish",
+    news: [
+      { title: "Meta ad pricing climbs on AI targeting", source: "Bloomberg", minutesAgo: 90 },
+      { title: "Reality Labs losses narrow sequentially", source: "CNBC", minutesAgo: 310 },
+      { title: "WhatsApp monetization progress noted by analysts", source: "Reuters", minutesAgo: 720 },
+    ],
+  },
+  mstr: {
+    financials: { marketCapUsd: 24_100_000_000, peRatio: 68.4, dividendYieldPct: null, volume: 9_200_000, avgVolume: 11_800_000, week52High: 101.5, week52Low: 54.2, sector: "Software / Bitcoin Treasury" },
+    sentimentScore: 6, sentimentLabel: "Neutral",
+    news: [
+      { title: "MicroStrategy adds to bitcoin treasury position", source: "CoinDesk", minutesAgo: 120 },
+      { title: "Premium to NAV watched closely by investors", source: "Bloomberg", minutesAgo: 380 },
+      { title: "Convertible note raise funds further purchases", source: "Reuters", minutesAgo: 660 },
+    ],
+  },
+  coin: {
+    financials: { marketCapUsd: 38_400_000_000, peRatio: 32.1, dividendYieldPct: null, volume: 11_300_000, avgVolume: 12_900_000, week52High: 162.8, week52Low: 94.3, sector: "Financial Exchanges" },
+    sentimentScore: 6, sentimentLabel: "Neutral",
+    news: [
+      { title: "Crypto volumes rebound lifts Coinbase trading revenue", source: "Reuters", minutesAgo: 66 },
+      { title: "Regulatory clarity expected to broaden US listings", source: "WSJ", minutesAgo: 240 },
+      { title: "Stablecoin revenue mix diversifies", source: "CNBC", minutesAgo: 560 },
+    ],
+  },
+  amd: {
+    financials: { marketCapUsd: 790_000_000_000, peRatio: 41.3, dividendYieldPct: null, volume: 48_600_000, avgVolume: 52_300_000, week52High: 502.1, week52Low: 94.8, sector: "Semiconductors" },
+    sentimentScore: 7, sentimentLabel: "Bullish",
+    news: [
+      { title: "AMD data-center share gains continue vs incumbents", source: "CNBC", minutesAgo: 55 },
+      { title: "MI-series ramp supports margin outlook", source: "Bloomberg", minutesAgo: 230 },
+      { title: "PC recovery adds upside to client segment", source: "Reuters", minutesAgo: 520 },
+    ],
+  },
+  amzn: {
+    financials: { marketCapUsd: 2_850_000_000_000, peRatio: 34.2, dividendYieldPct: null, volume: 40_100_000, avgVolume: 43_600_000, week52High: 276.4, week52Low: 151.2, sector: "E-commerce / Cloud" },
+    sentimentScore: 7, sentimentLabel: "Bullish",
+    news: [
+      { title: "AWS re-accelerates on AI infrastructure demand", source: "Reuters", minutesAgo: 44 },
+      { title: "Prime day sets record for third-party sellers", source: "CNBC", minutesAgo: 190 },
+      { title: "Advertising margins keep climbing", source: "WSJ", minutesAgo: 450 },
+    ],
+  },
+  gld: {
+    financials: { marketCapUsd: 92_000_000_000, peRatio: null, dividendYieldPct: 0.0, volume: 8_400_000, avgVolume: 9_100_000, week52High: 396.8, week52Low: 302.1, sector: "Commodity ETF (Gold)" },
+    sentimentScore: 6, sentimentLabel: "Neutral",
+    news: [
+      { title: "Gold holds gains as rate-cut bets firm", source: "Reuters", minutesAgo: 95 },
+      { title: "Central bank buying underpins demand", source: "Bloomberg", minutesAgo: 330 },
+      { title: "Dollar weakness supports metal prices", source: "WSJ", minutesAgo: 690 },
+    ],
+  },
+  googl: {
+    financials: { marketCapUsd: 2_900_000_000_000, peRatio: 24.6, dividendYieldPct: 0.42, volume: 26_400_000, avgVolume: 28_700_000, week52High: 366.9, week52Low: 148.7, sector: "Internet Content" },
+    sentimentScore: 6, sentimentLabel: "Neutral",
+    news: [
+      { title: "Google cloud growth accelerates past 40%", source: "Reuters", minutesAgo: 62 },
+      { title: "Search ad resilience questioned on AI competition", source: "WSJ", minutesAgo: 250 },
+      { title: "Antitrust remedies scrutiny continues", source: "Bloomberg", minutesAgo: 580 },
+    ],
+  },
+  nflx: {
+    financials: { marketCapUsd: 315_000_000_000, peRatio: 38.5, dividendYieldPct: null, volume: 4_300_000, avgVolume: 4_800_000, week52High: 79.2, week52Low: 55.4, sector: "Entertainment" },
+    sentimentScore: 6, sentimentLabel: "Neutral",
+    news: [
+      { title: "Netflix subscriber growth tops forecasts", source: "Bloomberg", minutesAgo: 48 },
+      { title: "Ad-tier subscribers double year over year", source: "CNBC", minutesAgo: 210 },
+      { title: "Live sports push begins to pay off", source: "WSJ", minutesAgo: 500 },
+    ],
+  },
+  spy: {
+    financials: { marketCapUsd: 690_000_000_000, peRatio: null, dividendYieldPct: 1.21, volume: 62_500_000, avgVolume: 68_900_000, week52High: 774.1, week52Low: 461.3, sector: "Index ETF (S&P 500)" },
+    sentimentScore: 7, sentimentLabel: "Bullish",
+    news: [
+      { title: "S&P 500 grinds higher as breadth improves", source: "Reuters", minutesAgo: 30 },
+      { title: "Megacap earnings drive index gains", source: "CNBC", minutesAgo: 150 },
+      { title: "Flows into equity ETFs stay positive", source: "Bloomberg", minutesAgo: 400 },
+    ],
+  },
+  uber: {
+    financials: { marketCapUsd: 140_000_000_000, peRatio: 22.1, dividendYieldPct: null, volume: 15_200_000, avgVolume: 17_400_000, week52High: 69.4, week52Low: 37.8, sector: "Ride-hailing / Delivery" },
+    sentimentScore: 5, sentimentLabel: "Neutral",
+    news: [
+      { title: "Uber trips grow double digits despite competition", source: "Reuters", minutesAgo: 87 },
+      { title: "Autonomous partnership deals expand footprint", source: "CNBC", minutesAgo: 290 },
+      { title: "Delivery margins steady in mature markets", source: "Bloomberg", minutesAgo: 630 },
+    ],
+  },
+}
+
+export const fixtureDetails: Record<string, StockDetailData> = Object.fromEntries(
+  fixtureStocks.map((stock, index) => {
+    const seed = detailSeeds[stock.assetId] ?? {
+      financials: { marketCapUsd: 50_000_000_000, peRatio: null, dividendYieldPct: null, volume: 5_000_000, avgVolume: 6_000_000, week52High: Number((stock.price * 1.4).toFixed(2)), week52Low: Number((stock.price * 0.6).toFixed(2)), sector: "Equity" },
+      sentimentScore: 5,
+      sentimentLabel: "Neutral",
+      news: [
+        { title: `${stock.name} in focus as markets digest latest data`, source: "Reuters", minutesAgo: 100 },
+        { title: `Analysts review ${stock.ticker} valuation`, source: "Bloomberg", minutesAgo: 400 },
+      ],
+    }
+    return [
+      stock.assetId,
+      {
+        financials: seed.financials,
+        sentiment: { score: seed.sentimentScore, label: seed.sentimentLabel },
+        news: seed.news.map((item, newsIndex) => ({ ...item, id: `${stock.assetId}-n${newsIndex}` })),
+        history: buildHistory(1337 + index * 97, stock.price),
+      },
+    ]
+  }),
+)
+
+export function fixtureDetailFor(stock: Stock): StockDetailData {
+  return fixtureDetails[stock.assetId] ?? fixtureDetails.apple!
+}

@@ -1,5 +1,7 @@
 export type AppSection = "stocks" | "gold" | "yield"
-export type StocksTab = "explore" | "holdings" | "orders"
+export type StocksTab = "explore" | "holdings"
+
+export type SortOption = "alphabetical" | "price" | "gainer" | "loser"
 
 export type StockVariant = {
   id: string
@@ -102,4 +104,31 @@ export type Order = {
   signature?: string | null
   createdAt: string
   errorMessage?: string | null
+}
+
+export type ChartRange = "1D" | "1W" | "1M" | "1Y" | "5Y"
+
+export type StockFinancials = {
+  marketCapUsd: number
+  peRatio: number | null
+  dividendYieldPct: number | null
+  volume: number
+  avgVolume: number
+  week52High: number
+  week52Low: number
+  sector: string
+}
+
+export type NewsItem = {
+  id: string
+  title: string
+  source: string
+  minutesAgo: number
+}
+
+export type StockDetailData = {
+  financials: StockFinancials
+  news: NewsItem[]
+  sentiment: { score: number; label: string }
+  history: Record<ChartRange, number[]>
 }

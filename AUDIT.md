@@ -150,3 +150,44 @@ Status: findings only — fixes pending your approval. Severity: 🔴 critical �
 
 *File will be merged with the mobile-screen + web-site sub-audits (in progress) — findings C1/H1-H5 and
 web-specific items will be appended below.*
+
+---
+
+# Appendix A — Deep-dive sub-audits (mobile screens + web site, 2026-08-05)
+
+## Mobile (23 findings — top items)
+- **A2 🔴** Unconnected users see a fake confirmed order: `getOrders()` returns `fixtureOrders` when no wallet →
+  Profile shows "Bought AAPL · $500 · confirmed · yesterday" with no demo label.
+- **A3 🔴** Stock-detail chart/sentiment/financials/news presented as real market data (no fixture marker) —
+  overlaps H1.
+- **A4 🔴** Server validation errors swallowed: user enters $200,000 → server 400 → app shows a *fixture* quote
+  and lets them "buy" $200k of demo shares. (4xx must surface, only network/5xx falls back.)
+- **A5 🟠** "Kove checks every combination … live, re-ranked every second" is shown at the amount stage even in
+  fixture mode — false claim until quotes actually load.
+- **A6 🟠** "Refreshes before signing" is false: polling stops on the review screen; `expiresAt` never shown/checked.
+- **A7 🟠** Hardcoded SOL price `SOL_USD = 73.97` rendered as "1 SOL ≈ $73.97" — authoritative-looking fixture rate.
+- **A9 🟠** The only demo disclosure (catalog banner) is **dismissible** and doesn't cover holdings/orders/detail.
+- **A10 🟠** Cached catalog (`fromCache`) renders with no "updated X min ago · offline" badge.
+- **A11 🟠** Post-sign submit failure can double-buy: generic error + return to review; retry creates a new order.
+- **A12 🟠** MWA auth token in plaintext AsyncStorage with `allowBackup=true` (extractable via adb backup).
+- **A13 🟠** expo-dev-client ships in the beta build (SYSTEM_ALERT_WINDOW, dev menu, Metro JS loading).
+- **A14 🟠** Explore screen: empty catalog renders an eternal "Loading stocks…" spinner (no retry).
+
+## Web (17 findings — top items)
+- **W1 🟠** "What you can buy" category cards (Stocks/Metals/Yield/Real estate/Bonds) are inert `<div>`s that
+  look like the primary nav — verified: clicking does nothing.
+- **W2 🟠** **Every app route is locked**: `/app/:category`, `/assets/:category/:symbol`, `/multiswap`,
+  `/portfolio` → `LockedRoute` → unconditional redirect to `/`. The asset catalog/search/detail/swap UIs are
+  unreachable by any consumer; `PortfolioPage` would crash at mount (`useWallet()` without provider) if unlocked.
+- **W3 🟠** Landing page fabricates live market data: hardcoded "$214.38", "+1.24%", "You save $0.14 on this
+  trade" — no "illustrative" disclaimer anywhere. Highest trust risk for a finance brand.
+- **W4 🟠** Waitlist count publicly inflatable (no rate limit → scripted signups fake social proof) — H4 covers.
+- **W7/W8 🟡** Four mockup "Swap" buttons + MultiSwap route selector are inert `<button>`s with no handler.
+- **W12 🟡** Chart silently fakes data on API failure (sine-wave fallback, unlabeled).
+- **W13 🟡** Hardcoded fake user/portfolio ("RS", "$24,812 / +$2,104") in mockups, unlabeled.
+- **W9 🟡** 610KB JS bundle (wallet stack + lightweight-charts statically imported) for a landing page.
+- **W11 🔴→C1** screenshots in `public/` (confirmed again) · **W5** relative og:image · **W6** no noscript.
+
+## Verified clean by both sub-audits
+No secrets in src/public; no innerHTML; external links `rel=noreferrer`; waitlist form honest (no fake success);
+all image srcs exist; `tsc --noEmit` clean; client/server validation + hash verification + timeouts confirmed.

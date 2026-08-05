@@ -30,25 +30,24 @@ made a safe default where noted, and you can override any of it.
   (5 demo stocks + 9 real xStocks tokens) — all with real prices.
 - **To do:** sign up at tokens.xyz → get key → put in `.env.local` as `TOKENS_API_KEY`.
 
-## 2. ⚠️ TITAN_API_KEY — now via distributor (JWT), DART is beta
-- Titan's price feed works keyless (verified live). Swap quoting needs a **JWT**,
-  issued by a distributor, not Titan directly:
-  - **QuickNode Marketplace** add-on (marketplace.quicknode.com/add-on/titan-swap)
-    — also covers the SOLANA_RPC_URL you need.
-  - **Triton** (docs.triton.one/trading-apis/titan-swap-api).
-- Titan Gateway (REST) returns single quotes per request; Titan Direct (WS)
-  streams live quotes; both support **native fee collection** (fee account +
-  bps in request) — ideal for Kove's 0.1% fee. Swap V3 (default July 15, 2026)
-  adds consolidated instructions + separate payer (gasless flows).
-- The free public **DART** endpoint (api.titan.exchange/dart) is beta:
-  ~600ms latency, 1 req/sec, and returns "No routes found" for SOL/USDC —
-  **not wired, not production-viable yet.**
+## 2. ✅ Titan verdict (2026-08-05, deep-dive) — prices yes, swaps no (for now)
+- **Titan prices: KEEP** — keyless, free, verified live, powers the catalog.
+- **DART (free endpoint): verified working** (docs-format probe: 200 + 4 tx instructions,
+  ~400ms warm) — **but only routes the ~20 listed crypto pairs** (SOL/USDC etc.).
+  **`403 "Pair not supported"` for tokenized stocks (USDC→AAPLx)** — useless for
+  Kove's core swap. DART could still power a free SOL↔USDC conversion quote for
+  the buy sheet's SOL pay toggle.
+- **Titan main API (Gateway REST / Direct WS):** full meta-aggregator routing
+  (would handle stock tokens) — but the JWT requires a **paid** distributor
+  (QuickNode marketplace add-on / Triton rpcpool add-on). No free path.
+- **Decision: drop Titan as a swap venue** until a free JWT path exists; revisit
+  when DART adds stock-token pairs or a free tier appears. `TITAN_API_KEY` = optional.
 
-## 2b. ⚠️ JUPITER_API_KEY — current key is REJECTED and breaks routing
-- Live test 2026-08-05: with the key in `.env.local` → HTTP 401; without any
-  key → HTTP 200 + real quote (public tier works keyless).
-- The adapter sends `x-api-key` when set, so the bad key *breaks* Jupiter/Orca
-  quoting. **Fix:** remove the key (use public tier) or paste a valid one.
+## 2b. ✅ JUPITER_API_KEY — resolved (valid key, transient 401s)
+- Live re-test 2026-08-05: key is **valid** (`jup_` official format, accepted
+  HTTP 200) — earlier 401s were transient (not a key problem). The dev-dashboard
+  swap-quote usage the user saw is real. Keyless also works, so the key is a
+  rate-limit upgrade, not a requirement. Keep it.
 
 ## 3. ⚠️ KOVE_FEE_RECEIVER (your fee wallet address)
 - The 0.1% fee is fully wired (`KOVE_FEE_BPS=10`, single source of truth) and sent

@@ -408,6 +408,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const countryValid = /^[A-Z]{2}$/.test(countryCode)
   const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
   const submittedRef = useRef<string | null>(null)
+  const idempotencyRef = useRef<string | null>(null) // stable per buy session — server dedupes retries
   const [listPaused, setListPaused] = useState(false) // user is scrolling the routes list — hold the re-rank
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
   const [nowMs, setNowMs] = useState(0)
@@ -436,6 +437,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
       setPayAsset("USDC")
       setLastExecutionMode(null)
       submittedRef.current = null
+      idempotencyRef.current = null
       AsyncStorage.getItem("kove_country_code")
         .then((saved) => saved && setCountryCode(saved))
         .catch(() => {})
@@ -498,7 +500,8 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
       if (country.length !== 2 || !eligible) throw new Error("Confirm your eligible country and the risk acknowledgement")
       await AsyncStorage.setItem("kove_country_code", country)
       setStage("signing")
-      const built = await createOrder(selected, country, walletAddress)
+      idempotencyRef.current ??= `kove-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+      const built = await createOrder(selected, country, walletAddress, idempotencyRef.current)
       submittedRef.current = built.order.id
       if (built.executionMode === "fixture") {
         setLastExecutionMode("fixture")

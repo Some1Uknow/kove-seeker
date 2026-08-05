@@ -2,7 +2,7 @@ import { PublicKey } from "@solana/web3.js"
 import { findStock } from "./_trading/catalog.js"
 import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder, quoteSingle } from "./_trading/providers.js"
 import { rateLimit } from "./_trading/rate-limit.js"
-import { createStoredOrder, listStoredOrders, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
+import { createStoredOrder, findIdempotencyOrderId, getStoredOrder, listStoredOrders, recordIdempotency, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
 
 const hardRestricted = new Set(["US", "GB", "CA", "AU"])
 
@@ -23,12 +23,27 @@ async function createOrder(request, response) {
   const candidate = request.body?.candidate
   const walletAddress = String(request.body?.walletAddress ?? "")
   const countryCode = String(request.body?.countryCode ?? "").trim().toUpperCase()
+  const idempotencyKey = String(request.body?.idempotencyKey ?? "").trim()
   if (!candidate?.assetId || !candidate?.variantId || !candidate?.venue) return response.status(400).json({ error: "A quote candidate is required" })
   if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
   const { stock, mode } = await findStock(candidate.assetId)
   if (!stock) return response.status(404).json({ error: "Stock not found" })
   const variant = stock.variants.find((item) => item.id === candidate.variantId && item.mint === candidate.outputMint)
   if (!variant) return response.status(400).json({ error: "Issuer variant no longer matches the catalog" })
+  if (idempotencyKey) {
+    const replayedId = findIdempotencyOrderId(idempotencyKey)
+    if (replayedId) {
+      const replayed = await getStoredOrder(replayedId)
+      if (replayed) {
+        return response.status(200).json({
+          order: replayed,
+          serializedTransactions: [],
+          executionMode: replayed.buildContext?.executionMode ?? "fixture",
+          replayed: true,
+        })
+      }
+    }
+  }
   try {
     assertEligibility(countryCode, mode) // fail-closed gate — specific, user-facing error
   } catch (error) {
@@ -39,7 +54,8 @@ async function createOrder(request, response) {
     const inputAmountRaw = String(candidate.inputAmountRaw)
     if (mode === "fixture" || candidate.adapterKind === "fixture" || variant.mint.startsWith("fixture-")) {
       if (request.headers?.["x-demo-allowed"] !== "1") return response.status(403).json({ error: "Demo mode — orders are not executed. Configure API keys to enable live trading." })
-      const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: candidate.scaledOutput, buildContext: { fixture: true } })
+      const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: candidate.scaledOutput, buildContext: { fixture: true, executionMode: "fixture" } })
+      if (idempotencyKey) recordIdempotency(idempotencyKey, order.id)
       const confirmed = await updateStoredOrder(order.id, "confirmed", { signature: null })
       return response.status(200).json({ order: confirmed, serializedTransactions: [], executionMode: "fixture" })
     }
@@ -52,6 +68,7 @@ async function createOrder(request, response) {
     const built = await builder(variant, inputAmountRaw, walletAddress)
     const messageHashes = built.serializedTransactions.map(transactionMessageHash)
     const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: fresh.scaledOutput, buildContext: { ...built.providerContext, executionMode: built.executionMode, messageHashes } })
+    if (idempotencyKey) recordIdempotency(idempotencyKey, order.id)
     return response.status(200).json({ order, serializedTransactions: built.serializedTransactions, executionMode: built.executionMode })
   } catch (error) {
     console.error("order create error", error)

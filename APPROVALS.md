@@ -91,8 +91,10 @@ app icon from the brand mark (1024px adaptive, M6) · xStocks logo is now local,
   (c) full AA pass. Recommend (b) — visual change is subtle.
 - **M2 — order history auth** (anyone can read any wallet's orders via GET /api/orders): acceptable for beta
   (public-chain data), revisit for launch+1 signing flow.
-- **M3 — idempotency keys on POST /api/orders:** server dedupe for double-submits. Client already blocks
-  re-signing (H9); add keys launch+1.
+- **M3 — idempotency keys on POST /api/orders:** ✅ **FIXED 2026-08-06 (pulled forward from launch+1)** — client sends a
+  per-session `idempotencyKey`; server replays the same order for the same key (10-min TTL, in-memory like
+  the rate limiter — cross-instance races covered by the client guard + rate limit). Covers the
+  response-lost-then-retry double-submit case.
 - **M8 — re-auth check before signing** (MWA token may be stale after wallet app updates): launch+1.
 - **A15 — poll-failure warning** (quotes freeze silently mid-session): low impact, polling recovers next tick.
 - **A23 — unhandled AsyncStorage edge rejects:** cosmetic, guarded by .catch in hot paths.

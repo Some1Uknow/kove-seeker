@@ -5,6 +5,27 @@ import { getPool } from "../_waitlist-db.js"
 const memoryOrders = globalThis.__koveOrders ?? new Map()
 globalThis.__koveOrders = memoryOrders
 
+// Idempotency: client-generated key -> order id, TTL 10 minutes (covers double-submit
+// and retry windows). In-memory like memoryOrders; serverless instances share nothing,
+// but the client guard + rate limit cover cross-instance races for beta.
+const IDEMPOTENCY_TTL_MS = 10 * 60_000
+const idempotencyKeys = globalThis.__koveIdempotency ?? new Map()
+globalThis.__koveIdempotency = idempotencyKeys
+
+export function findIdempotencyOrderId(key) {
+  const entry = idempotencyKeys.get(key)
+  if (!entry) return null
+  if (entry.expiresAt < Date.now()) {
+    idempotencyKeys.delete(key)
+    return null
+  }
+  return entry.orderId
+}
+
+export function recordIdempotency(key, orderId) {
+  idempotencyKeys.set(key, { orderId, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS })
+}
+
 const schema = `
   create table if not exists canonical_assets (
     asset_id text primary key,

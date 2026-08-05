@@ -163,14 +163,15 @@ export async function getOrders(walletAddress?: string | null): Promise<Order[]>
   return request<{ orders: Order[] }>(`/api/orders?walletAddress=${encodeURIComponent(walletAddress)}`).then((result) => result.orders)
 }
 
-export async function createOrder(candidate: QuoteCandidate, countryCode: string, walletAddress: string) {
+export async function createOrder(candidate: QuoteCandidate, countryCode: string, walletAddress: string, idempotencyKey?: string) {
   return request<{
     order: Order
     serializedTransactions: string[]
     executionMode: "jupiter_execute" | "rpc_send" | "fixture"
+    replayed?: boolean
   }>("/api/orders", {
     method: "POST",
-    body: JSON.stringify({ candidate, countryCode, walletAddress }),
+    body: JSON.stringify({ candidate, countryCode, walletAddress, ...(idempotencyKey ? { idempotencyKey } : {}) }),
   })
 }
 

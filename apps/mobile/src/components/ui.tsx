@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Image, StyleSheet, Text, View } from "react-native"
 import { colors, radius } from "../theme"
 import type { Stock } from "../types"
@@ -37,6 +38,66 @@ export function Sparkline({ points, positive }: { points: number[]; positive: bo
           style={[styles.sparkBar, { height: 5 + ((point - min) / range) * 25, backgroundColor: positive ? colors.green : colors.red }]}
         />
       ))}
+    </View>
+  )
+}
+
+export function LineChart({ points, positive, height = 150 }: { points: number[]; positive: boolean; height?: number }) {
+  const [width, setWidth] = useState(0)
+  const color = positive ? colors.greenDeep : colors.red
+  const pad = 6
+  const min = Math.min(...points)
+  const max = Math.max(...points)
+  const span = max - min || 1
+  const step = points.length > 1 ? (width - pad * 2) / (points.length - 1) : 0
+  const coords = points.map((point, index) => ({
+    x: pad + index * step,
+    y: height - pad - ((point - min) / span) * (height - pad * 2),
+  }))
+
+  return (
+    <View style={{ height, width: "100%" }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 &&
+        coords.slice(1).map((point, index) => {
+          const prev = coords[index]!
+          const dx = point.x - prev.x
+          const dy = point.y - prev.y
+          const length = Math.sqrt(dx * dx + dy * dy)
+          const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+          return (
+            <View
+              key={`seg-${index}`}
+              style={{
+                position: "absolute",
+                left: prev.x + dx / 2 - length / 2,
+                top: prev.y + dy / 2 - 1,
+                width: length,
+                height: 2,
+                borderRadius: 1,
+                backgroundColor: color,
+                transform: [{ rotate: `${angle}deg` }],
+              }}
+            />
+          )
+        })}
+      {width > 0 &&
+        coords.map((point, index) => {
+          const last = index === coords.length - 1
+          return (
+            <View
+              key={`dot-${index}`}
+              style={{
+                position: "absolute",
+                left: point.x - (last ? 3 : 2),
+                top: point.y - (last ? 3 : 2),
+                width: last ? 6 : 4,
+                height: last ? 6 : 4,
+                borderRadius: last ? 3 : 2,
+                backgroundColor: color,
+              }}
+            />
+          )
+        })}
     </View>
   )
 }

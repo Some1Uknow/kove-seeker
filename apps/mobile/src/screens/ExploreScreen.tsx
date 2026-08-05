@@ -142,6 +142,9 @@ export function ExploreScreen({
           <Pressable
             onPress={() => setSortOpen((open) => !open)}
             style={({ pressed }) => [styles.sortButton, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort by ${SORT_LABELS[sort]}`}
+            hitSlop={6}
           >
             <Text style={styles.sortButtonText}>Sort: {SORT_LABELS[sort]}</Text>
             <Text style={styles.sortChevron}>{sortOpen ? "▲" : "▼"}</Text>
@@ -232,7 +235,7 @@ const styles = StyleSheet.create({
   heroPrice: { fontSize: 17 },
   tileChange: { fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
   listHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
-  sortButton: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius, paddingHorizontal: 10, paddingVertical: 7 },
+  sortButton: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 38, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius, paddingHorizontal: 10, paddingVertical: 7 },
   sortButtonText: { color: colors.text, fontSize: 12, fontWeight: "600" },
   sortChevron: { color: colors.muted, fontSize: 8 },
   dropdownBackdrop: { position: "absolute", top: -160, left: -220, right: -40, bottom: -300 },

@@ -12,7 +12,7 @@ import {
 import { getStockDetail } from "../api"
 import { colors, radius } from "../theme"
 import type { ChartRange, Stock, StockDetailData } from "../types"
-import { StockMark, compactNumber, money } from "../components/ui"
+import { LineChart, StockMark, compactNumber, money } from "../components/ui"
 
 const RANGES: ChartRange[] = ["1D", "1W", "1M", "1Y", "5Y"]
 
@@ -124,15 +124,11 @@ export function StockDetailScreen({
       ]
     : []
 
-  const min = Math.min(...series)
-  const max = Math.max(...series)
-  const chartRange = max - min || 1
-
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.page}>
         <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={8} style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.6 }]}>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.6 }]}>
             <Text style={styles.headerButtonText}>‹</Text>
           </Pressable>
           <Text style={styles.headerTitle}>{stock.ticker}</Text>
@@ -154,23 +150,17 @@ export function StockDetailScreen({
           </Text>
 
           <View style={styles.chartCard}>
-            <View style={styles.chartBars}>
-              {series.map((point, index) => (
-                <View
-                  key={`${point}-${index}`}
-                  style={[
-                    styles.chartBar,
-                    { height: 14 + ((point - min) / chartRange) * 120, backgroundColor: positive ? colors.green : colors.red },
-                  ]}
-                />
-              ))}
-            </View>
+            <LineChart points={series} positive={positive} />
             <View style={styles.rangeRow}>
               {RANGES.map((item) => (
                 <Pressable
                   key={item}
                   onPress={() => setRange(item)}
                   style={({ pressed }) => [styles.rangeChip, item === range && styles.rangeChipActive, pressed && { opacity: 0.7 }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: item === range }}
+                  accessibilityLabel={`${item} chart range`}
+                  hitSlop={8}
                 >
                   <Text style={[styles.rangeText, item === range && styles.rangeTextActive]}>{item}</Text>
                 </Pressable>
@@ -214,6 +204,9 @@ export function StockDetailScreen({
                         key={period}
                         onPress={() => setCalcPeriod(period)}
                         style={({ pressed }) => [styles.periodChip, period === calcPeriod && styles.periodChipActive, pressed && { opacity: 0.7 }]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: period === calcPeriod }}
+                        hitSlop={8}
                       >
                         <Text style={[styles.periodText, period === calcPeriod && styles.periodTextActive]}>{period}</Text>
                       </Pressable>
@@ -287,7 +280,7 @@ const styles = StyleSheet.create({
   chartBars: { height: 140, flexDirection: "row", alignItems: "flex-end", gap: 2, paddingBottom: 4 },
   chartBar: { flex: 1, borderRadius: 2, opacity: 0.8 },
   rangeRow: { flexDirection: "row", gap: 8, marginTop: 12 },
-  rangeChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius, backgroundColor: colors.soft },
+  rangeChip: { paddingHorizontal: 12, paddingVertical: 6, minHeight: 38, justifyContent: "center", borderRadius: radius, backgroundColor: colors.soft },
   rangeChipActive: { backgroundColor: colors.text },
   rangeText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
   rangeTextActive: { color: colors.white },

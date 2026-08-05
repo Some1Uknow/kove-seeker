@@ -73,7 +73,14 @@ function SegmentTabs({ active, onChange }: { active: StocksTab; onChange: (tab: 
   return (
     <View style={styles.segmentTabs}>
       {(["explore", "holdings"] as StocksTab[]).map((tab) => (
-        <Pressable key={tab} style={({ pressed }) => [styles.segmentTab, pressed && styles.pressed]} onPress={() => onChange(tab)}>
+        <Pressable
+          key={tab}
+          style={({ pressed }) => [styles.segmentTab, pressed && styles.pressed]}
+          onPress={() => onChange(tab)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active === tab }}
+          hitSlop={6}
+        >
           <Text style={[styles.segmentTabText, active === tab && styles.segmentTabTextActive]}>{labels[tab]}</Text>
           {active === tab && <View style={styles.segmentIndicator} />}
         </Pressable>
@@ -209,7 +216,7 @@ function OrdersList({ orders, error }: { orders: Order[]; error: boolean }) {
                     : styles.statusPending,
               ]}
             >
-              {order.status.replace("_", " ")}
+              {order.status === "confirmed" ? "Confirmed" : order.status === "failed" ? "Failed" : "Awaiting signature"}
             </Text>
           </View>
         </View>
@@ -248,7 +255,7 @@ function ProfileSheet({
       <SafeAreaView style={styles.profilePage}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle}>Profile</Text>
-          <Pressable onPress={onClose} hitSlop={8}>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
             <Text style={styles.closeButton}>×</Text>
           </Pressable>
         </View>
@@ -264,6 +271,9 @@ function ProfileSheet({
             <Pressable
               style={({ pressed }) => [styles.walletButton, pressed && styles.pressed]}
               onPress={handleWalletPress}
+              accessibilityRole="button"
+              accessibilityLabel={address ? "Disconnect wallet" : "Connect wallet"}
+              hitSlop={8}
             >
               {connecting ? (
                 <ActivityIndicator size="small" color={colors.white} />
@@ -310,7 +320,7 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.modalPage}>
         <View style={styles.searchHeader}>
-          <Pressable onPress={onClose} hitSlop={8}>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
             <Text style={styles.backButton}>‹</Text>
           </Pressable>
           <View style={styles.searchField}>
@@ -398,6 +408,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const countryValid = /^[A-Z]{2}$/.test(countryCode)
   const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
   const submittedRef = useRef<string | null>(null)
+  const [listPaused, setListPaused] = useState(false) // user is scrolling the routes list — hold the re-rank
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
   const [nowMs, setNowMs] = useState(0)
 
@@ -464,10 +475,11 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   useEffect(() => {
     if (stage !== "routes") return
     const interval = setInterval(() => {
+      if (listPaused) return // don't reshuffle rows under the user's finger
       fetchQuotes(true)
     }, 1200)
     return () => clearInterval(interval)
-  }, [stage, fetchQuotes])
+  }, [stage, fetchQuotes, listPaused])
 
   const execute = useCallback(async () => {
     if (!selected) return
@@ -519,16 +531,21 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.buyPage}>
         <View style={styles.buyHeader}>
-          <Pressable onPress={stage === "amount" ? onClose : () => setStage(stage === "review" ? "routes" : "amount")} hitSlop={8}>
+          <Pressable onPress={stage === "amount" ? onClose : () => setStage(stage === "review" ? "routes" : "amount")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
             <Text style={styles.backButton}>‹</Text>
           </Pressable>
           <Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : `Buy ${stock.ticker}`}</Text>
-          <Pressable onPress={onClose} hitSlop={8}>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
             <Text style={styles.closeButton}>×</Text>
           </Pressable>
         </View>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={styles.buyContent}
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={() => setListPaused(true)}
+            onScrollEndDrag={() => setListPaused(false)}
+          >
             {stage === "amount" && (
               <>
                 <View style={styles.buyStockIdentity}>
@@ -547,6 +564,10 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                         key={asset}
                         onPress={() => setPayAsset(asset)}
                         style={({ pressed }) => [styles.payAssetChip, payAsset === asset && styles.payAssetChipActive, pressed && { opacity: 0.7 }]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: payAsset === asset }}
+                        accessibilityLabel={`Pay in ${asset}`}
+                        hitSlop={6}
                       >
                         <Text style={[styles.payAssetText, payAsset === asset && styles.payAssetTextActive]}>{asset}</Text>
                       </Pressable>
@@ -603,15 +624,40 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
                 </View>
                 {loading && quote.mode === "live" && <Text style={styles.updatingText}>Updating every second…</Text>}
                 {quote.mode === "fixture" && <Text style={styles.warningText}>Demo quotes — no live venue was checked. Buying is disabled in demo mode.</Text>}
-                {quote.candidates.map((candidate) => (
-                  <RouteRow
-                    key={candidate.id}
-                    candidate={candidate}
-                    selected={candidate.id === selectedId}
-                    best={candidate.id === quote.winnerId}
-                    onPress={() => setSelectedId(candidate.id)}
-                  />
-                ))}
+                {(() => {
+                  const groups = new Map<string, QuoteCandidate[]>()
+                  for (const candidate of quote.candidates) {
+                    const list = groups.get(candidate.issuerLabel) ?? []
+                    list.push(candidate)
+                    groups.set(candidate.issuerLabel, list)
+                  }
+                  const entries = Array.from(groups.entries())
+                    .map(([issuer, candidates]) => ({
+                      issuer,
+                      candidates: [...candidates].sort(
+                        (a, b) => Number(a.effectivePriceUsd) - Number(b.effectivePriceUsd),
+                      ),
+                      bestIssuer: candidates.some((candidate) => candidate.id === quote.winnerId),
+                    }))
+                    .sort((a, b) => Number(b.bestIssuer) - Number(a.bestIssuer))
+                  return entries.map((group) => (
+                    <View key={group.issuer} style={styles.issuerGroup}>
+                      <View style={styles.issuerHeader}>
+                        <Text style={styles.issuerHeaderText}>{group.issuer}</Text>
+                        {group.bestIssuer && <Text style={styles.issuerBestBadge}>BEST ISSUER</Text>}
+                      </View>
+                      {group.candidates.map((candidate) => (
+                        <RouteRow
+                          key={candidate.id}
+                          candidate={candidate}
+                          selected={candidate.id === selectedId}
+                          best={candidate.id === quote.winnerId}
+                          onPress={() => setSelectedId(candidate.id)}
+                        />
+                      ))}
+                    </View>
+                  ))
+                })()}
                 {quote.warnings.map((warning) => (
                   <Text key={warning} style={styles.warningText}>
                     {warning}
@@ -899,10 +945,22 @@ function KoveApp() {
       <View style={styles.appHeader}>
         <LogoMark size={34} />
         <View style={styles.headerActions}>
-          <Pressable style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]} onPress={() => setSearchOpen(true)}>
+          <Pressable
+            style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]}
+            onPress={() => setSearchOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Search assets"
+            hitSlop={8}
+          >
             <Text style={styles.searchButtonText}>⌕</Text>
           </Pressable>
-          <Pressable style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]} onPress={() => setProfileOpen(true)}>
+          <Pressable
+            style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
+            onPress={() => setProfileOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Profile and orders"
+            hitSlop={8}
+          >
             <View style={styles.personHead} />
             <View style={styles.personBody} />
           </Pressable>
@@ -1018,7 +1076,7 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.green, fontSize: 16, fontWeight: "700" },
   profileName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   profileSub: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9 },
+  walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9, minHeight: 36, justifyContent: "center" },
   walletButtonText: { color: colors.white, fontSize: 12, fontWeight: "700" },
   ordersCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 13, paddingVertical: 4 },
   orderRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -1055,7 +1113,7 @@ const styles = StyleSheet.create({
   buyStockName: { color: colors.text, fontSize: 16, fontWeight: "700" },
   amountCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 16 },
   payAssetRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
-  payAssetChip: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: radius, backgroundColor: colors.soft },
+  payAssetChip: { paddingHorizontal: 16, paddingVertical: 7, minHeight: 38, justifyContent: "center", borderRadius: radius, backgroundColor: colors.soft },
   payAssetChipActive: { backgroundColor: colors.text },
   payAssetText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   payAssetTextActive: { color: colors.white },
@@ -1075,6 +1133,10 @@ const styles = StyleSheet.create({
   bestSummaryMeta: { color: colors.muted, fontSize: 11, marginTop: 4 },
   routeSectionTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, marginBottom: 4 },
   livePill: { color: colors.green, fontSize: 10, fontWeight: "700", letterSpacing: 0.8, backgroundColor: colors.greenSoft, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4, overflow: "hidden" },
+  issuerGroup: { marginBottom: 12 },
+  issuerHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 },
+  issuerHeaderText: { color: colors.text, fontSize: 11, fontWeight: "700", letterSpacing: 0.4 },
+  issuerBestBadge: { color: colors.white, backgroundColor: colors.greenDeep, fontSize: 9, fontWeight: "700", letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
   updatingText: { color: colors.green, fontSize: 11, fontWeight: "700", marginTop: 4, marginBottom: 2 },
   routeRow: { flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 13, marginTop: 8 },
   routeRowSelected: { borderColor: colors.green, borderWidth: 1.5 },

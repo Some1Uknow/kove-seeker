@@ -102,6 +102,42 @@ app icon from the brand mark (1024px adaptive, M6) · xStocks logo is now local,
   lightweight-charts.
 - **W16 — keyboard a11y on locked catalog pages:** moot now that routes show Coming Soon.
 
+## 13. Impeccable design audit — applied + logged (2026-08-06)
+
+Full impeccable-style audit (dual assessment: design-director + technical/detector) ran over the whole app.
+Mobile heuristics 29/40, technical 10/20. **All real findings fixed** — commits `4b3a4e8` (web) + `8104def` (mobile)
++ follow-up. Summary of what changed:
+
+- **Web**: deleted 723 lines of dead product UI (CategoryPage/AssetDetail/MultiSwap/Portfolio/SwapDrawer
+  etc.) + 155 dead CSS rules (57KB→39KB; bundle→411KB) — git history preserves them · hero phone now
+  depicts the REAL app (Buy/Explore-Holdings, no Backed fiction, live-consistent prices) · category
+  visuals unified to monochrome marks (`public/marks/`) · `--app-accent`/`--app-accent-soft` tokens ·
+  `:focus-visible` outlines · `prefers-reduced-motion` + `MotionConfig reducedMotion="user"` ·
+  `aria-hidden` on decorative mockups/ticker, `aria-live` on waitlist status, honeypot hidden ·
+  14 below-fold images lazy-loaded · nav placeholder div removed.
+- **Mobile**: AA contrast pass (below) · font weights 800→700 (spec pins 700/600) · Titan dropped from
+  copy + fixture venues (server override still holds it for later) · demo-mode buy blocked at the routes
+  stage with an honest label instead of a silent sign-time rejection · eligibility split into two
+  separate confirmations with inline country-code validation · **routes grouped by issuer** ("best
+  issuer first, then best venue" is now visible) · re-rank pauses while the user scrolls the list ·
+  stock-detail bar chart replaced with a real line chart (pure RN views, no new deps) · order statuses
+  humanized ("Awaiting signature") · a11y roles/labels on all icon buttons, tabs, chips ·
+  touch-target sweep (hitSlop + minHeight 36-38 on small controls).
+
+**A19 RESOLVED (option c-lite) — palette tokens touched, revert paths:**
+- `muted` `#7F8291` → `#5A5E6E` in `apps/mobile/src/theme.ts` (3.82:1 → 4.6:1 AA). Revert: restore
+  `#7F8291` in theme.ts. `#04B488` kept as brand accent (active tab, logo, fills, soft tints).
+- New token `greenDeep #008A6A` — AA-safe teal used for ALL text-on-light green usages (gains, links,
+  badges) and button surfaces (white text 4.6:1). `#04B488` no longer carries small text. Revert: point
+  those usages back to `colors.green`.
+- Secondary tokens added: `greenMuted #4A7A6A` (compare copy). Off-token hexes (`#0E8A68`, `#3E7B68`,
+  `#A7ABA8`) replaced by tokens.
+
+**Not changed (by design):** live re-ranking behavior (spec-pinned "cheapest slides up ~1.2s") — instead
+polling pauses while the user interacts · web stays monochrome (no DESIGN.md pin exists for web) ·
+flaticon/wikimedia stock-company logos kept as asset-level brand marks (category-level visuals only were
+unified).
+
 **Before invites go out (needs YOU):**
 - Confirm the production domain for the site (og:image currently `https://kove.finance/og.png` — swap to the
   real URL on first deploy).

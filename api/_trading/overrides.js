@@ -2,7 +2,8 @@
 //
 // catalog-overrides.json is the scalable, code-free way to grow the asset
 // universe: add a real tokenized stock (mint, ticker, price) as a JSON entry
-// and it appears in the catalog everywhere — API, quotes, mobile.
+// and it appears in development/test catalogs — never in the public live
+// catalog, which must remain provider-canonical.
 //
 // Merge semantics (mergeCatalog):
 //   - New assetId  -> asset added to the catalog

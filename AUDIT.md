@@ -191,3 +191,20 @@ web-specific items will be appended below.*
 ## Verified clean by both sub-audits
 No secrets in src/public; no innerHTML; external links `rel=noreferrer`; waitlist form honest (no fake success);
 all image srcs exist; `tsc --noEmit` clean; client/server validation + hash verification + timeouts confirmed.
+
+---
+
+## Current Android public-release audit (2026-08-06)
+
+The findings above are the historical prototype audit. The current Android implementation addressed the core trust failures:
+
+- Fixture stocks, fixture holdings/orders, synthetic chart history, sentiment, returns projections, fake headlines, and hardcoded SOL pricing are no longer imported or rendered by the mobile app.
+- Tokens.xyz is the live catalog/logo/price/history boundary. Public release returns `503` when that source is missing or unhealthy; the client shows a retryable unavailable state and may use only a short-lived cache of a previously live catalog.
+- Financials and news are separate server routes backed by Alpha Vantage. Provider errors are generic to clients and logged server-side.
+- Quote candidates are snapshotted server-side, expire, and public order creation accepts only the snapshot winner. The client cannot post an arbitrary candidate or mark a fixture order as a public purchase.
+- `/api/auth/*` creates a short-lived SIWS-style challenge and verifies the MWA message signature. In public release, holdings, orders, order creation, and order submission require the resulting wallet-bound session. Order submission is rate-limited and verifies transaction message hashes.
+- Release builds require an HTTPS API URL, automatic system appearance, default orientation/resizable activity, and server-only provider secrets.
+
+Remaining launch gates are operational rather than UI fiction: populate and validate provider keys, set the country allowlist, run `pnpm audit --prod` remediation, perform a physical Seeker/MWA smoke test, and obtain issuer/legal sign-off for the initial self-attestation geography. Full KYC/AML is explicitly deferred for the small initial cohort and must be revisited before geographic or product expansion (see `APPROVALS.md` §15).
+
+Dependency audit note (2026-08-06): the previously direct `@solana/spl-token` and web wallet-adapter packages were removed from the root application; Raydium now derives associated-token addresses from audited Solana program IDs. The remaining `pnpm audit --prod` findings are in build/video tooling and framework transitive paths (21 findings in the local audit run, 0 critical); they remain a release gate for the web deployment and should be remediated or isolated before public hosting.

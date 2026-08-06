@@ -156,10 +156,9 @@ use tokens"), Yahoo was tried first then dropped:
   52W high/low) — Tokens.xyz doesn't provide those for tokens, and showing them would be fiction. The
   grid is now **token market stats**: Market cap · FDV · 24h volume · Liquidity · Holders · 24h change.
   Fixture data reshaped to the same shape (clearly labeled demo).
-- **Graceful degradation**: stats fail → 503 → mobile keeps its labeled fixture detail (demo chips);
-  a history range is empty → mobile falls back per-range to its fixture series (5Y is empty for young
-  tokens — real 5Y history doesn't exist on-chain yet).
-- Tests: **57/57** (12 new: tokens client + detail endpoint with mocked fetch, cache TTL, fail-closed).
+- **Graceful degradation**: stats fail → 503 and the mobile surface shows an explicit unavailable state;
+  an empty history range stays empty (5Y may not exist for young tokens). No synthetic series is shown.
+- Tests: refreshed in the current hardening pass; run `pnpm test:trading` before release.
 - Route restructure: `api/stocks.js` → `api/stocks/index.js` so Vercel can serve both
   `/api/stocks` and `/api/stocks/:id/detail` (same URL, no client change).
 
@@ -170,3 +169,17 @@ use tokens"), Yahoo was tried first then dropped:
 - Physical-device test of the MWA buy flow: **no Seeker device available — emulator test planned for
   2026-08-07 by the user** instead of a physical device. Treat as best-effort validation; a real-device
   pass remains on the launch-day checklist (MWA on a physical wallet app can differ from emulator).
+
+## 15. Public-consumption hardening pass (2026-08-06)
+
+The Android public surface is now live-data-only: no mobile fixture imports, synthetic chart generation, lorem/demo headlines, sentiment scoring, returns calculator, SOL price toggle, or “Find best quote” CTA. Stock detail is split into `Overview`, `Financials`, and `News`; the latter two are server-side Alpha Vantage calls and show an unavailable state when the provider is not configured. The catalog and token charts come from Tokens.xyz and never silently downgrade to fixtures in `KOVE_PUBLIC_RELEASE=true`.
+
+Buy opens directly into an empty USDC amount field. Quotes are debounced, refreshed while the route screen is open, ranked by the server winner, and stored as an expiring snapshot. Route rows use local Jupiter/Raydium/Orca marks, flash green/red when output changes, and animate order changes. The client cannot submit an arbitrary candidate in public release.
+
+### Compliance deferral — explicit product decision
+
+For the initial Solana Seeker cohort, the product owner approved a self-attestation flow and deferred full KYC/AML onboarding. This is **not** a claim that xStocks or Ondo products are universally exempt from KYC/AML, securities, sanctions, tax, or issuer restrictions. Public release remains gated by the configured country allowlist, restricted-jurisdiction block, tokenized-exposure disclosure, wallet signature session, and transaction-level audit log. Revisit full KYC/AML before expanding geography, custody, user count, or product scope; Legal/Compliance sign-off is a launch gate for that expansion.
+
+### Release environment gates
+
+Set `KOVE_PUBLIC_RELEASE=true`, a 32+ character `KOVE_SESSION_SECRET`, `TOKENS_API_KEY`, `ALPHAVANTAGE_API_KEY`, an HTTPS `EXPO_PUBLIC_API_URL`, and an explicit `ALLOWED_COUNTRY_CODES` value only after provider, issuer, and jurisdiction checks are complete. Keep all provider keys server-side. `TRADING_ENABLED=false` is the safe default until a low-value mainnet smoke test and physical Seeker/MWA pass are recorded.

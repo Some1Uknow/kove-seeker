@@ -18,6 +18,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useColorScheme,
   UIManager,
   View,
 } from "react-native"
@@ -34,11 +35,7 @@ import { WalletProvider } from "./src/WalletContext"
 import { useKoveWallet } from "./src/wallet"
 import { ExploreScreen } from "./src/screens/ExploreScreen"
 import { StockDetailScreen } from "./src/screens/StockDetailScreen"
-import { LogoMark } from "./src/components/ui"
-
-const koveWordmark = require("../../src/assets/kove-wordmark.png")
-
-const SOL_USD = 73.97 // demo fallback rate — the live rate comes from the server per quote (quote.solUsd)
+import { LogoMark, StockMark } from "./src/components/ui"
 
 function money(value: number | string, digits = 2) {
   const numeric = Number(value)
@@ -229,13 +226,11 @@ function ProfileSheet({
   visible,
   orders,
   ordersError,
-  demo,
   onClose,
 }: {
   visible: boolean
   orders: Order[]
   ordersError: boolean
-  demo: boolean
   onClose: () => void
 }) {
   const { address, connect, connecting, disconnect } = useKoveWallet()
@@ -290,12 +285,8 @@ function ProfileSheet({
           </View>
 
           <View style={styles.aboutCard}>
-            <Text style={styles.aboutTitle}>Kove · {demo ? "demo build" : "beta build"}</Text>
-            <Text style={styles.aboutCopy}>
-              {demo
-                ? "Quotes and prices are demo data until API keys are configured. Tokenized stocks are issuer products, not the underlying registered shares."
-                : "Live quotes and prices, routed across Jupiter, Raydium, Orca, and Orca. Tokenized stocks are issuer products, not the underlying registered shares."}
-            </Text>
+            <Text style={styles.aboutTitle}>Kove · live build</Text>
+            <Text style={styles.aboutCopy}>Live quotes and prices, routed across Jupiter, Raydium, and Orca. Tokenized stocks are issuer products, not the underlying registered shares.</Text>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -346,6 +337,8 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
                 onSelect(stock)
                 onClose()
               }}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${stock.name}, ${stock.ticker}`}
             >
               <View style={styles.searchMark}>
                 <Text style={styles.searchMarkText}>{stock.ticker.slice(0, 2)}</Text>
@@ -366,160 +359,133 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
   )
 }
 
-function RouteRow({ candidate, selected, best, onPress }: { candidate: QuoteCandidate; selected: boolean; best: boolean; onPress: () => void }) {
-  return (
-    <Pressable style={[styles.routeRow, selected && styles.routeRowSelected]} onPress={onPress}>
-      <View style={[styles.radio, selected && styles.radioSelected]}>{selected && <View style={styles.radioDot} />}</View>
-      <View style={{ flex: 1 }}>
-        <View style={styles.routeTitleLine}>
-          <Text style={styles.routeTitle}>
-            {candidate.symbol} · {candidate.venueLabel}
-          </Text>
-          {best && <Text style={styles.bestBadge}>BEST</Text>}
-        </View>
-        <Text style={styles.routeMeta}>
-          {candidate.issuerLabel} · {candidate.routeLabel}
-          {candidate.feeBps ? ` · Kove fee ${(candidate.feeBps / 100).toFixed(2)}%` : ""}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end" }}>
-        <Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text>
-        <Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text>
-      </View>
-    </Pressable>
-  )
+const venueLogos: Record<string, ReturnType<typeof require>> = {
+  jupiter: require("../../public/video-assets/jupiter.png"),
+  raydium: require("../../public/video-assets/raydium.jpg"),
+  orca: require("../../public/video-assets/orca.png"),
 }
 
-type PayAsset = "USDC" | "SOL"
+function RouteRow({ candidate, best, flash }: { candidate: QuoteCandidate; best: boolean; flash?: "up" | "down" }) {
+  const logo = venueLogos[candidate.venue]
+  return <View style={[styles.routeRow, best && styles.routeRowSelected, flash === "up" && styles.routeFlashUp, flash === "down" && styles.routeFlashDown]} accessibilityRole="text"><View style={styles.routeRank}><Text style={styles.routeRankText}>{best ? "1" : "·"}</Text></View>{logo ? <Image source={logo} style={styles.venueLogo} accessibilityLabel={`${candidate.venueLabel} logo`} /> : <View style={styles.venueFallback}><Text style={styles.venueFallbackText}>{candidate.venueLabel.slice(0, 1)}</Text></View>}<View style={styles.routeCopy}><View style={styles.routeTitleLine}><Text style={styles.routeTitle}>{candidate.venueLabel}</Text>{best && <Text style={styles.bestBadge}>BEST</Text>}</View><Text style={styles.routeMeta}>{candidate.symbol} · {candidate.routeLabel}</Text></View><View style={styles.routeNumbers}><Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text><Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text></View></View>
+}
 
 function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; visible: boolean; onClose: () => void; onOrderComplete: (order: Order) => void }) {
   const { address, connect, signTransactions } = useKoveWallet()
-  const [amount, setAmount] = useState("500")
-  const [payAsset, setPayAsset] = useState<PayAsset>("USDC")
+  const [amount, setAmount] = useState("")
   const [quote, setQuote] = useState<QuoteResponse | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [stage, setStage] = useState<"amount" | "routes" | "review" | "signing" | "success">("amount")
+  const [stage, setStage] = useState<"buy" | "review" | "signing" | "success">("buy")
   const [error, setError] = useState<string | null>(null)
   const [countryCode, setCountryCode] = useState("")
   const [notUsPerson, setNotUsPerson] = useState(false)
   const [understoodTokenized, setUnderstoodTokenized] = useState(false)
+  const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
+  const [nowMs, setNowMs] = useState(Date.now())
+  const [flashes, setFlashes] = useState<Record<string, "up" | "down">>({})
+  const previousOutputs = useRef<Record<string, number>>({})
+  const submittedRef = useRef<string | null>(null)
+  const idempotencyRef = useRef<string | null>(null)
+  const refreshingRef = useRef(false)
   const eligible = notUsPerson && understoodTokenized
   const countryValid = /^[A-Z]{2}$/.test(countryCode)
-  const [lastExecutionMode, setLastExecutionMode] = useState<"fixture" | "live" | null>(null)
-  const submittedRef = useRef<string | null>(null)
-  const idempotencyRef = useRef<string | null>(null) // stable per buy session — server dedupes retries
-  const [listPaused, setListPaused] = useState(false) // user is scrolling the routes list — hold the re-rank
-  const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
-  const [nowMs, setNowMs] = useState(0)
+  const numericAmount = Number(amount)
+  const quoteExpiresAt = quote ? Date.parse(quote.expiresAt) : 0
+  const quoteExpired = Boolean(quote && nowMs >= quoteExpiresAt)
+  const selected = quote?.winnerId ? quote.candidates.find((candidate) => candidate.id === quote.winnerId) ?? null : null
 
   useEffect(() => {
     if (!visible) return
+    setAmount("")
+    setQuote(null)
+    setStage("buy")
+    setError(null)
     setCompletedOrder(null)
-  }, [visible])
+    setFlashes({})
+    previousOutputs.current = {}
+    submittedRef.current = null
+    idempotencyRef.current = null
+    AsyncStorage.getItem("kove_country_code").then((saved) => saved && setCountryCode(saved)).catch(() => {})
+  }, [visible, stock.assetId])
 
-  // 1s tick while the user is on review/signing so the quote-age line stays honest.
   useEffect(() => {
     if (stage !== "review" && stage !== "signing") return
     const interval = setInterval(() => setNowMs(Date.now()), 1000)
     return () => clearInterval(interval)
   }, [stage])
 
-  const quoteExpiresAt = quote ? Date.parse(quote.expiresAt) : 0
-  const quoteExpired = Boolean(quote && nowMs > 0 && nowMs > quoteExpiresAt)
-
-  useEffect(() => {
-    if (visible) {
-      setStage("amount")
-      setQuote(null)
-      setSelectedId(null)
-      setError(null)
-      setPayAsset("USDC")
-      setLastExecutionMode(null)
-      submittedRef.current = null
-      idempotencyRef.current = null
-      AsyncStorage.getItem("kove_country_code")
-        .then((saved) => saved && setCountryCode(saved))
-        .catch(() => {})
-    }
-  }, [visible, stock.assetId])
-
-  const selected = quote?.candidates.find((candidate) => candidate.id === selectedId) ?? null
-  const solUsd = quote?.solUsd ?? SOL_USD // live rate from server; SOL_USD is the labeled demo fallback
-  const effectiveUsdc = payAsset === "SOL" ? Number(amount) * solUsd : Number(amount)
-
-  const refreshingRef = useRef(false)
-  const fetchQuotes = useCallback(
-    async (preserveSelection = false) => {
-      if (refreshingRef.current) return
-      if (!Number.isFinite(effectiveUsdc) || effectiveUsdc < 1) return setError("Enter at least 1 USDC")
-      refreshingRef.current = true
-      setLoading(true)
-      setError(null)
-      try {
-        const next = await getQuotes(stock, effectiveUsdc.toFixed(2), address)
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
-        setQuote(next)
-        setSelectedId((current) =>
-          preserveSelection && current && next.candidates.some((candidate) => candidate.id === current) ? current : next.winnerId,
-        )
-        setStage("routes")
-      } catch (nextError) {
-        if (!preserveSelection) setError(userError(nextError))
-      } finally {
-        refreshingRef.current = false
-        setLoading(false)
+  const fetchQuotes = useCallback(async () => {
+    if (refreshingRef.current || !Number.isFinite(numericAmount) || numericAmount < 1 || numericAmount > 100_000) return
+    refreshingRef.current = true
+    setLoading(true)
+    setError(null)
+    try {
+      const next = await getQuotes(stock, numericAmount.toFixed(2), address)
+      if (next.mode !== "live" || !next.candidates.length || !next.winnerId) throw new Error("No live executable route is available")
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
+      const nextFlashes: Record<string, "up" | "down"> = {}
+      for (const candidate of next.candidates) {
+        const previous = previousOutputs.current[candidate.id]
+        const current = Number(candidate.scaledOutput)
+        if (previous != null && current !== previous) nextFlashes[candidate.id] = current > previous ? "up" : "down"
+        previousOutputs.current[candidate.id] = current
       }
-    },
-    [address, effectiveUsdc, stock],
-  )
+      setFlashes(nextFlashes)
+      setQuote(next)
+      setNowMs(Date.now())
+      if (Object.keys(nextFlashes).length) setTimeout(() => setFlashes({}), 380)
+    } catch (nextError) {
+      setError(userError(nextError))
+    } finally {
+      refreshingRef.current = false
+      setLoading(false)
+    }
+  }, [address, numericAmount, stock])
 
   useEffect(() => {
-    if (stage !== "routes") return
-    const interval = setInterval(() => {
-      if (listPaused) return // don't reshuffle rows under the user's finger
-      fetchQuotes(true)
-    }, 1200)
-    return () => clearInterval(interval)
-  }, [stage, fetchQuotes, listPaused])
-
-  const execute = useCallback(async () => {
-    if (!selected) return
-    if (submittedRef.current) return setError("This order was already submitted — check your profile. Do not retry.")
-    if (quote?.mode === "fixture") return setError("Demo mode — orders are not executed. Configure API keys for live trading.")
-    if (quoteExpired) {
-      setStage("routes")
-      await fetchQuotes(true)
+    if (!visible || stage !== "buy") return
+    if (!Number.isFinite(numericAmount) || numericAmount < 1 || numericAmount > 100_000) {
+      setQuote(null)
       return
     }
-    setError(null)
+    const debounce = setTimeout(() => void fetchQuotes(), 400)
+    return () => clearTimeout(debounce)
+  }, [fetchQuotes, numericAmount, stage, visible])
+
+  useEffect(() => {
+    if (!visible || stage !== "buy" || !quote) return
+    const interval = setInterval(() => void fetchQuotes(), 3_000)
+    return () => clearInterval(interval)
+  }, [fetchQuotes, quote, stage, visible])
+
+  const execute = useCallback(async () => {
+    if (!selected || !quote) return
+    if (submittedRef.current) return setError("This order was already submitted. Check Profile before retrying.")
+    if (quoteExpired) {
+      setStage("buy")
+      await fetchQuotes()
+      return
+    }
     setLoading(true)
+    setError(null)
     try {
       const walletAddress = address ?? (await connect())
       const country = countryCode.trim().toUpperCase()
-      if (country.length !== 2 || !eligible) throw new Error("Confirm your eligible country and the risk acknowledgement")
+      if (!countryValid || !eligible) throw new Error("Confirm your country and both eligibility acknowledgements")
       await AsyncStorage.setItem("kove_country_code", country)
       setStage("signing")
       idempotencyRef.current ??= `kove-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-      const built = await createOrder(selected, country, walletAddress, idempotencyRef.current)
+      const built = await createOrder(quote.quoteId, selected.id, country, walletAddress, idempotencyRef.current)
+      if (built.executionMode === "fixture") throw new Error("Live trading is unavailable")
       submittedRef.current = built.order.id
-      if (built.executionMode === "fixture") {
-        setLastExecutionMode("fixture")
-        setCompletedOrder(built.order)
-        onOrderComplete(built.order)
-        setStage("success")
-        return
-      }
       try {
         const signed = await signTransactions(built.serializedTransactions)
         const result = await submitOrder(built.order.id, signed)
-        setLastExecutionMode("live")
         setCompletedOrder(result.order)
         onOrderComplete(result.order)
         setStage("success")
-      } catch (submitError) {
-        // The order may have landed on-chain even though the server call failed.
-        setError(`Order ${built.order.id.slice(0, 8)} was submitted — check your profile. Do not retry.`)
+      } catch {
+        setError(`Order ${built.order.id.slice(0, 8)} was submitted. Check Profile before retrying.`)
         setStage("review")
       }
     } catch (nextError) {
@@ -528,311 +494,13 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     } finally {
       setLoading(false)
     }
-  }, [address, connect, countryCode, eligible, onOrderComplete, quote?.mode, quoteExpired, selected, signTransactions, fetchQuotes])
+  }, [address, connect, countryCode, countryValid, eligible, fetchQuotes, onOrderComplete, quote, quoteExpired, selected, signTransactions])
 
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={styles.buyPage}>
-        <View style={styles.buyHeader}>
-          <Pressable onPress={stage === "amount" ? onClose : () => setStage(stage === "review" ? "routes" : "amount")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-            <Text style={styles.backButton}>‹</Text>
-          </Pressable>
-          <Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : `Buy ${stock.ticker}`}</Text>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-            <Text style={styles.closeButton}>×</Text>
-          </Pressable>
-        </View>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView
-            contentContainerStyle={styles.buyContent}
-            keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={() => setListPaused(true)}
-            onScrollEndDrag={() => setListPaused(false)}
-          >
-            {stage === "amount" && (
-              <>
-                <View style={styles.buyStockIdentity}>
-                  <View style={styles.buyMark}>
-                    <Text style={styles.buyMarkText}>{stock.ticker.slice(0, 2)}</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.buyStockName}>{stock.name}</Text>
-                    <Text style={styles.stockName}>{stock.variants.length} issuer variants compared</Text>
-                  </View>
-                </View>
-                <View style={styles.amountCard}>
-                  <View style={styles.payAssetRow}>
-                    {(["USDC", "SOL"] as PayAsset[]).map((asset) => (
-                      <Pressable
-                        key={asset}
-                        onPress={() => setPayAsset(asset)}
-                        style={({ pressed }) => [styles.payAssetChip, payAsset === asset && styles.payAssetChipActive, pressed && { opacity: 0.7 }]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: payAsset === asset }}
-                        accessibilityLabel={`Pay in ${asset}`}
-                        hitSlop={6}
-                      >
-                        <Text style={[styles.payAssetText, payAsset === asset && styles.payAssetTextActive]}>{asset}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Text style={styles.mutedLabel}>You pay</Text>
-                  <View style={styles.amountLine}>
-                    <Text style={styles.currencySign}>{payAsset === "SOL" ? "◎" : "$"}</Text>
-                    <TextInput
-                      value={amount}
-                      onChangeText={setAmount}
-                      keyboardType="decimal-pad"
-                      style={styles.amountInput}
-                      selectTextOnFocus
-                    />
-                    <Text style={styles.usdcPill}>{payAsset}</Text>
-                  </View>
-                  <Text style={styles.amountHint}>
-                    Minimum 1 USDC · Market buy{payAsset === "SOL" ? ` · 1 SOL ≈ ${money(solUsd)}${quote?.solUsd ? "" : " (demo rate)"}` : ""}
-                  </Text>
-                </View>
-                <View style={styles.compareExplainer}>
-                  <Text style={styles.compareIcon}>↗</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.compareTitle}>Kove checks every combination</Text>
-                    <Text style={styles.compareCopy}>
-                      {stock.variants.map((variant) => variant.symbol).join(" and ")} across Jupiter, Raydium, and Orca
-                      for the best price.
-                    </Text>
-                  </View>
-                </View>
-                <Pressable
-                  style={({ pressed }) => [styles.primaryButton, (loading || !Number.isFinite(effectiveUsdc) || effectiveUsdc < 1) && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
-                  onPress={() => fetchQuotes()}
-                  disabled={loading || !Number.isFinite(effectiveUsdc) || effectiveUsdc < 1}
-                >
-                  {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Find best quote</Text>}
-                </Pressable>
-              </>
-            )}
-            {stage === "routes" && quote && (
-              <>
-                <View style={styles.bestSummary}>
-                  <Text style={styles.bestSummaryLabel}>BEST QUOTE FOUND</Text>
-                  <Text style={styles.bestSummaryValue}>{selected ? Number(selected.scaledOutput).toFixed(5) : "—"} shares</Text>
-                  <Text style={styles.bestSummaryMeta}>
-                    for {money(effectiveUsdc)}
-                    {quote.mode === "live" ? " · refreshes before signing" : " · demo quotes — not live"}
-                  </Text>
-                </View>
-                <View style={styles.routeSectionTitle}>
-                  <Text style={styles.sectionTitle}>Compare routes</Text>
-                  <Text style={styles.livePill}>{quote.mode === "live" ? "LIVE" : "DEMO"}</Text>
-                </View>
-                {loading && quote.mode === "live" && <Text style={styles.updatingText}>Updating every second…</Text>}
-                {quote.mode === "fixture" && <Text style={styles.warningText}>Demo quotes — no live venue was checked. Buying is disabled in demo mode.</Text>}
-                {(() => {
-                  const groups = new Map<string, QuoteCandidate[]>()
-                  for (const candidate of quote.candidates) {
-                    const list = groups.get(candidate.issuerLabel) ?? []
-                    list.push(candidate)
-                    groups.set(candidate.issuerLabel, list)
-                  }
-                  const entries = Array.from(groups.entries())
-                    .map(([issuer, candidates]) => ({
-                      issuer,
-                      candidates: [...candidates].sort(
-                        (a, b) => Number(a.effectivePriceUsd) - Number(b.effectivePriceUsd),
-                      ),
-                      bestIssuer: candidates.some((candidate) => candidate.id === quote.winnerId),
-                    }))
-                    .sort((a, b) => Number(b.bestIssuer) - Number(a.bestIssuer))
-                  return entries.map((group) => (
-                    <View key={group.issuer} style={styles.issuerGroup}>
-                      <View style={styles.issuerHeader}>
-                        <Text style={styles.issuerHeaderText}>{group.issuer}</Text>
-                        {group.bestIssuer && <Text style={styles.issuerBestBadge}>BEST ISSUER</Text>}
-                      </View>
-                      {group.candidates.map((candidate) => (
-                        <RouteRow
-                          key={candidate.id}
-                          candidate={candidate}
-                          selected={candidate.id === selectedId}
-                          best={candidate.id === quote.winnerId}
-                          onPress={() => setSelectedId(candidate.id)}
-                        />
-                      ))}
-                    </View>
-                  ))
-                })()}
-                {quote.warnings.map((warning) => (
-                  <Text key={warning} style={styles.warningText}>
-                    {warning}
-                  </Text>
-                ))}
-                <Pressable
-                  style={({ pressed }) => [styles.primaryButton, quote.mode === "fixture" && styles.buttonDisabled, pressed && { opacity: 0.9 }]}
-                  onPress={() => setStage("review")}
-                  disabled={quote.mode === "fixture"}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {quote.mode === "fixture" ? "Demo mode — live trading disabled" : "Review order"}
-                  </Text>
-                </Pressable>
-              </>
-            )}
-            {(stage === "review" || stage === "signing") && selected && (
-              <>
-                <View style={styles.reviewHero}>
-                  <Text style={styles.reviewTicker}>{selected.symbol}</Text>
-                  <Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text>
-                  <Text style={styles.reviewSub}>
-                    {selected.issuerLabel} via {selected.venueLabel}
-                  </Text>
-                </View>
-                <View style={styles.reviewCard}>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>You pay</Text>
-                    <Text style={styles.reviewValue}>
-                      {payAsset === "SOL" ? `${amount} SOL` : `${money(amount)} USDC`}
-                    </Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Effective price</Text>
-                    <Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Price impact</Text>
-                    <Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Network fee</Text>
-                    <Text style={styles.reviewValue}>≈ {money(selected.estimatedNetworkFeeUsd, 4)}</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Kove fee</Text>
-                    <Text style={styles.reviewValue}>
-                      {selected.feeBps ? `≈ ${money(selected.estimatedKoveFeeUsd ?? 0, 4)} (${(selected.feeBps / 100).toFixed(2)}%)` : "—"}
-                    </Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>You receive at least</Text>
-                    <Text style={styles.reviewValue}>
-                      ≈{" "}
-                      {(
-                        (Number(selected.minOutputRaw ?? 0) / Math.max(1, Number(selected.outputAmountRaw))) *
-                        Number(selected.scaledOutput)
-                      ).toFixed(5)}{" "}
-                      shares (0.5% slippage)
-                    </Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Total cost</Text>
-                    <Text style={styles.reviewValue}>
-                      ≈{" "}
-                      {money(
-                        Number(effectiveUsdc) +
-                          Number(selected.estimatedNetworkFeeUsd ?? 0) +
-                          Number(selected.estimatedKoveFeeUsd ?? 0),
-                        4,
-                      )}
-                    </Text>
-                  </View>
-                  <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
-                    <Text style={styles.reviewLabel}>Quote route</Text>
-                    <Text style={styles.reviewValue}>{selected.routeLabel}</Text>
-                  </View>
-                </View>
-                <Text style={[styles.quoteAgeText, quoteExpired && { color: colors.red }]}>
-                  {quoteExpired
-                    ? "Quote expired — sign to refresh"
-                    : `Quote refreshes live · valid ${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s`}
-                </Text>
-                <View style={styles.eligibilityCard}>
-                  <Text style={styles.eligibilityTitle}>Eligibility confirmation</Text>
-                  <Text style={styles.eligibilityCopy}>
-                    Enter your two-letter country code. Trading is denied by default unless the launch allowlist permits
-                    your country.
-                  </Text>
-                  <TextInput
-                    value={countryCode}
-                    onChangeText={(value) => setCountryCode(value.toUpperCase())}
-                    placeholder="IN"
-                    autoCapitalize="characters"
-                    maxLength={2}
-                    style={styles.countryInput}
-                    placeholderTextColor={colors.muted}
-                    accessibilityLabel="Two-letter country code"
-                  />
-                  {countryCode.length === 2 && !/^[A-Z]{2}$/.test(countryCode) && (
-                    <Text style={styles.fieldError}>Two letters only, e.g. IN</Text>
-                  )}
-                  <View style={styles.switchRow}>
-                    <Text style={styles.switchCopy}>I confirm I am not a US person.</Text>
-                    <Switch
-                      value={notUsPerson}
-                      onValueChange={setNotUsPerson}
-                      trackColor={{ true: colors.green }}
-                      accessibilityLabel="I am not a US person"
-                    />
-                  </View>
-                  <View style={styles.switchRow}>
-                    <Text style={styles.switchCopy}>
-                      I understand this is a tokenized product, not the underlying share.
-                    </Text>
-                    <Switch
-                      value={understoodTokenized}
-                      onValueChange={setUnderstoodTokenized}
-                      trackColor={{ true: colors.green }}
-                      accessibilityLabel="I understand this is a tokenized product"
-                    />
-                  </View>
-                </View>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled,
-                    pressed && { opacity: 0.9 },
-                  ]}
-                  onPress={execute}
-                  disabled={loading || quoteExpired || !eligible || !countryValid}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.white} />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>
-                      {quoteExpired ? "Quote expired — tap to refresh" : !countryValid ? "Enter your country code" : "Sign & pay"}
-                    </Text>
-                  )}
-                </Pressable>
-              </>
-            )}
-            {stage === "success" && (
-              <View style={styles.successState}>
-                <View style={styles.successIcon}>
-                  <Text style={styles.successIconText}>✓</Text>
-                </View>
-                <Text style={styles.successTitle}>Order submitted</Text>
-                <Text style={styles.successCopy}>
-                  {lastExecutionMode === "fixture"
-                    ? "Demo order — nothing was traded on-chain. Configure API keys to place real orders."
-                    : "Your purchase is now visible in your profile. Confirmed token balances will appear in Holdings."}
-                </Text>
-                {completedOrder?.signature ? (
-                  <Pressable
-                    style={styles.solscanLink}
-                    onPress={() => Linking.openURL(`https://solscan.io/tx/${completedOrder.signature}`)}
-                  >
-                    <Text style={styles.solscanLinkText}>View on Solscan ↗</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable style={styles.primaryButton} onPress={onClose}>
-                  <Text style={styles.primaryButtonText}>Done</Text>
-                </Pressable>
-              </View>
-            )}
-            {error && <Text style={styles.errorBanner}>{error}</Text>}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
-  )
+  return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}><SafeAreaView style={styles.buyPage}><View style={styles.buyHeader}><Pressable onPress={stage === "buy" ? onClose : () => setStage(stage === "review" ? "buy" : "review")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.backButton}>‹</Text></Pressable><Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : stage === "review" || stage === "signing" ? "Review order" : `Buy ${stock.ticker}`}</Text><Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><Text style={styles.closeButton}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}><ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
+    {stage === "buy" && <><View style={styles.buyStockIdentity}><StockMark stock={stock} size={48} /><View style={styles.buyIdentityCopy}><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{stock.variants.length} live issuer routes eligible</Text></View></View><View style={styles.amountCard}><Text style={styles.mutedLabel}>You pay</Text><View style={styles.amountLine}><Text style={styles.currencySign}>$</Text><TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} selectTextOnFocus placeholder="0.00" placeholderTextColor={colors.muted} accessibilityLabel="USDC amount" /><Text style={styles.usdcPill}>USDC</Text></View><Text style={styles.amountHint}>Minimum $1 · Maximum $100,000 · quotes refresh while this page is open</Text></View>{loading && <View style={styles.refreshRow}><ActivityIndicator size="small" color={colors.greenDeep} /><Text style={styles.updatingText}>Checking live routes…</Text></View>}{quote && selected && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST LIVE ROUTE</Text><Text style={styles.bestSummaryValue}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.bestSummaryMeta}>for {money(numericAmount)} USDC · updates every 3 seconds</Text></View><Text style={styles.routeHeading}>All executable routes</Text>{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} best={candidate.id === quote.winnerId} flash={flashes[candidate.id]} />)}<Pressable style={styles.primaryButton} onPress={() => { setNowMs(Date.now()); setStage("review") }} accessibilityRole="button"><Text style={styles.primaryButtonText}>Review order</Text></Pressable></>}{!loading && !quote && Number.isFinite(numericAmount) && numericAmount >= 1 && <Text style={styles.warningText}>{error ?? "Waiting for a live quote…"}</Text>}{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
+    {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>Calculated by the live transaction</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Kove fee</Text><Text style={styles.reviewValue}>{selected.feeBps ? `${(selected.feeBps / 100).toFixed(2)}%` : "—"}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote validity</Text><Text style={[styles.reviewValue, quoteExpired && { color: colors.red }]}>{quoteExpired ? "Expired" : `${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s remaining`}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Trading is available only where the launch allowlist permits it. Your answers are recorded with this order.</Text><TextInput value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase())} autoCapitalize="characters" maxLength={2} style={styles.countryInput} placeholder="Country code" placeholderTextColor={colors.muted} accessibilityLabel="Two-letter country code" /><View style={styles.switchRow}><Text style={styles.switchCopy}>I confirm I am eligible to trade from this country.</Text><Switch value={notUsPerson} onValueChange={setNotUsPerson} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I confirm I am eligible to trade from this country" /></View><View style={styles.switchRow}><Text style={styles.switchCopy}>I understand this is tokenized stock exposure, not the underlying share.</Text><Switch value={understoodTokenized} onValueChange={setUnderstoodTokenized} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I understand tokenized stock exposure" /></View></View><Pressable style={[styles.primaryButton, (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled]} onPress={() => void execute()} disabled={loading || quoteExpired || !eligible || !countryValid} accessibilityRole="button"><Text style={styles.primaryButtonText}>{loading ? "Preparing wallet…" : quoteExpired ? "Quote expired" : !countryValid ? "Enter country code" : "Sign & pay"}</Text></Pressable>{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
+    {stage === "success" && <View style={styles.successState}><View style={styles.successIcon}><Text style={styles.successIconText}>✓</Text></View><Text style={styles.successTitle}>Order submitted</Text><Text style={styles.successCopy}>Your live order is in Profile. Confirmed token balances will appear in Holdings.</Text>{completedOrder?.signature && /^[1-9A-HJ-NP-Za-km-z]{32,100}$/.test(completedOrder.signature) && <Pressable style={styles.solscanLink} onPress={() => void Linking.openURL(`https://solscan.io/tx/${completedOrder.signature}`).catch(() => {})} accessibilityRole="link"><Text style={styles.solscanLinkText}>View transaction ↗</Text></Pressable>}<Pressable style={styles.primaryButton} onPress={onClose} accessibilityRole="button"><Text style={styles.primaryButtonText}>Done</Text></Pressable></View>}
+  </ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
 }
 
 function ConfigScreen({ onRetry }: { onRetry: () => void }) {
@@ -852,6 +520,7 @@ function ConfigScreen({ onRetry }: { onRetry: () => void }) {
 
 function KoveApp() {
   const wallet = useKoveWallet()
+  const colorScheme = useColorScheme()
   const [stocks, setStocks] = useState<Stock[]>([])
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [orders, setOrders] = useState<Order[]>([])
@@ -859,7 +528,7 @@ function KoveApp() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [offline, setOffline] = useState(false)
-  const [demoBanner, setDemoBanner] = useState<string | null>(null)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
   const [cacheAgeMin, setCacheAgeMin] = useState<number | null>(null)
   const [holdingsError, setHoldingsError] = useState(false)
   const [ordersError, setOrdersError] = useState(false)
@@ -886,17 +555,11 @@ function KoveApp() {
           } else {
             setCacheAgeMin(null)
           }
-          if (catalogResult.value.mode === "fixture") {
-            setDemoBanner("Demo data — configure API keys for the live catalog and quotes")
-          } else if (catalogResult.value.fromCache) {
-            setDemoBanner("Offline — showing cached catalog data")
-          } else {
-            setDemoBanner(null)
-          }
+          setCatalogError(catalogResult.value.mode === "unavailable" ? catalogResult.value.error ?? "Live stock data is unavailable" : null)
         } else if (catalogResult.reason instanceof ApiUnconfiguredError) {
           setApiConfigured(false)
         } else {
-          setDemoBanner("Couldn't load the stock catalog — check your connection")
+          setCatalogError("Couldn't load live stock data — check your connection and retry")
         }
         if (holdingsResult.status === "fulfilled") {
           setHoldings(holdingsResult.value)
@@ -939,7 +602,7 @@ function KoveApp() {
 
   return (
     <SafeAreaView style={styles.app} edges={["top"]}>
-      <StatusBar style="dark" />
+      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       {offline && (
         <View style={styles.offlineBanner}>
           <Text style={styles.offlineText}>You’re offline · live quotes are paused</Text>
@@ -969,12 +632,6 @@ function KoveApp() {
           </Pressable>
         </View>
       </View>
-      {demoBanner && (
-        <View style={styles.noticeBanner}>
-          <View style={styles.demoDot} />
-          <Text style={styles.noticeText}>{demoBanner}</Text>
-        </View>
-      )}
       {cacheAgeMin !== null && (
         <View style={styles.cacheBanner}>
           <Text style={styles.cacheText}>Prices updated {cacheAgeMin} min ago · offline data</Text>
@@ -983,14 +640,14 @@ function KoveApp() {
       <SegmentTabs active={tab} onChange={setTab} />
       <View style={{ flex: 1 }}>
         {tab === "explore" && (
-          <ExploreScreen stocks={stocks} loading={loading} refreshing={refreshing} onRefresh={() => load(true)} onSelect={setSelectedStock} />
+          <ExploreScreen stocks={stocks} loading={loading} refreshing={refreshing} error={catalogError} onRefresh={() => load(true)} onSelect={setSelectedStock} />
         )}
         {tab === "holdings" && (
           <HoldingsView holdings={holdings} connected={Boolean(wallet.address)} error={holdingsError} onRefresh={() => load(true)} onConnect={() => wallet.connect().catch(() => {})} />
         )}
       </View>
       <SearchModal visible={searchOpen} stocks={stocks} onClose={() => setSearchOpen(false)} onSelect={setSelectedStock} />
-      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} demo={Boolean(demoBanner)} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} onClose={() => setProfileOpen(false)} />
       <StockDetailScreen
         stock={selectedStock}
         visible={Boolean(selectedStock) && !buyOpen}
@@ -1034,7 +691,7 @@ const legacyStyles = StyleSheet.create({
   primaryButton: { minHeight: 54, borderRadius: radius, backgroundColor: colors.greenDeep, alignItems: "center", justifyContent: "center", marginTop: 18, paddingHorizontal: 18 }, // AA-safe surface (white text 4.6:1) — APPROVALS 2026-08-06
   buttonDisabled: { opacity: 0.45 },
   primaryButtonText: { color: colors.white, fontSize: 15, fontWeight: "700" },
-  primarySmall: { marginTop: 20, backgroundColor: colors.greenDeep, paddingHorizontal: 22, paddingVertical: 13, borderRadius: radius },
+  primarySmall: { marginTop: 20, minHeight: 48, backgroundColor: colors.greenDeep, paddingHorizontal: 22, paddingVertical: 13, borderRadius: radius, alignItems: "center", justifyContent: "center" },
   primarySmallText: { color: colors.white, fontSize: 13, fontWeight: "700" },
   pressed: { opacity: 0.64, transform: [{ scale: 0.97 }] },
   emptyState: { alignItems: "center", paddingHorizontal: 40, paddingTop: 80 },
@@ -1079,7 +736,7 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.green, fontSize: 16, fontWeight: "700" },
   profileName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   profileSub: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9, minHeight: 36, justifyContent: "center" },
+  walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9, minHeight: 48, justifyContent: "center" },
   walletButtonText: { color: colors.white, fontSize: 12, fontWeight: "700" },
   ordersCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 13, paddingVertical: 4 },
   orderRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -1111,6 +768,7 @@ const styles = StyleSheet.create({
   buyHeaderTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   buyContent: { paddingHorizontal: 16, paddingBottom: 40 },
   buyStockIdentity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
+  buyIdentityCopy: { flex: 1, minWidth: 0 },
   buyMark: { width: 52, height: 52, borderRadius: 17, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
   buyMarkText: { color: colors.text, fontSize: 16, fontWeight: "700" },
   buyStockName: { color: colors.text, fontSize: 16, fontWeight: "700" },
@@ -1141,8 +799,19 @@ const styles = StyleSheet.create({
   issuerHeaderText: { color: colors.text, fontSize: 11, fontWeight: "700", letterSpacing: 0.4 },
   issuerBestBadge: { color: colors.white, backgroundColor: colors.greenDeep, fontSize: 9, fontWeight: "700", letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
   updatingText: { color: colors.green, fontSize: 11, fontWeight: "700", marginTop: 4, marginBottom: 2 },
-  routeRow: { flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 13, marginTop: 8 },
+  refreshRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  routeHeading: { color: colors.text, fontSize: 16, fontWeight: "700", marginTop: 22, marginBottom: 4 },
+  routeRow: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 11, marginTop: 8 },
   routeRowSelected: { borderColor: colors.green, borderWidth: 1.5 },
+  routeFlashUp: { backgroundColor: colors.greenSoft, borderColor: colors.greenDeep },
+  routeFlashDown: { backgroundColor: "#FFF0F1", borderColor: colors.red },
+  routeRank: { width: 18, alignItems: "center" },
+  routeRankText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
+  venueLogo: { width: 34, height: 34, borderRadius: 10 },
+  venueFallback: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
+  venueFallbackText: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  routeCopy: { flex: 1, minWidth: 0 },
+  routeNumbers: { alignItems: "flex-end", minWidth: 90 },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
   radioSelected: { borderColor: colors.green },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },

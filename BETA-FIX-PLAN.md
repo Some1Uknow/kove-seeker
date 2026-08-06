@@ -140,3 +140,6 @@ Convention: one commit per finding, tests where they add value, typecheck + 45+ 
 3. Manual mobile pass: no API URL → ConfigScreen; API down → demo banner + blocked buy; live mode → full flow
    (mock wallet) reaches review with countdown, signs, success shows signature.
 4. `npx expo export` (release) builds without cleartext-http or storage-permission warnings.
+# Superseded implementation notes
+
+This historical beta plan describes the prototype fallback behavior. The current Android implementation (2026-08-06) supersedes those items: public release is live-data-only, mobile fixtures are removed, stock detail uses Tokens.xyz plus server-side Alpha Vantage sections, Titan is excluded from live executable routes, and wallet-bound sessions protect portfolio/order routes. See `AUDIT.md`, `APPROVALS.md` §15, and `PRODUCTION_ENV.example` for the current gates.

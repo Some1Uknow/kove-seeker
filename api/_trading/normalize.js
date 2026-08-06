@@ -35,7 +35,7 @@ export function deriveMultiplier(rawAmount, decimals, uiAmount, precision = 12) 
   return fraction ? `${whole}.${fraction}` : whole.toString()
 }
 
-export function normalizeCandidate({ stock, variant, venue, venueLabel, routeLabel, adapterKind, inputAmountRaw, outputAmountRaw, minOutputRaw, priceImpactBps, estimatedNetworkFeeUsd = "0.0012", expiresAt, executable = true }) {
+export function normalizeCandidate({ stock, variant, venue, venueLabel, routeLabel, adapterKind, inputAmountRaw, outputAmountRaw, minOutputRaw, priceImpactBps, estimatedNetworkFeeUsd = null, expiresAt, executable = true }) {
   const scaledOutput = scaleRawAmount(outputAmountRaw, variant.decimals, variant.multiplier, 10)
   const inputUsd = Number(inputAmountRaw) / 1_000_000
   const effectivePriceUsd = inputUsd / Number(scaledOutput)

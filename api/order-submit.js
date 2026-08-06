@@ -1,4 +1,6 @@
 import { executeJupiter } from "./_trading/providers.js"
+import { isPublicRelease, requireWalletSession, sessionWallet } from "./_auth.js"
+import { rateLimit } from "./_trading/rate-limit.js"
 import { getStoredOrder, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
 
 async function rpc(method, params) {
@@ -26,17 +28,30 @@ async function sendDirect(transactions) {
 }
 
 export default async function handler(request, response) {
+  response.setHeader("Cache-Control", "no-store")
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST")
     return response.status(405).json({ error: "Method not allowed" })
+  }
+  if (!rateLimit(request, { limit: 5, windowMs: 60_000 })) return response.status(429).json({ error: "Too many requests. Slow down." })
+  let sessionAddress = null
+  if (isPublicRelease()) {
+    try { sessionAddress = sessionWallet(request) } catch (error) { console.error("order submit session error", error) }
+    if (!sessionAddress) return response.status(401).json({ error: "Wallet authentication required" })
   }
   const orderId = String(request.body?.orderId ?? "")
   const signedTransactions = Array.isArray(request.body?.signedTransactions) ? request.body.signedTransactions : []
   const order = await getStoredOrder(orderId)
   if (!order) return response.status(404).json({ error: "Order not found" })
+  if (sessionAddress && order.walletAddress !== sessionAddress) return response.status(404).json({ error: "Order not found" })
+  if (!requireWalletSession(request, response, order.walletAddress)) return
   if (order.status !== "awaiting_signature") return response.status(409).json({ error: `Order is already ${order.status}` })
   const expectedHashes = order.buildContext?.messageHashes ?? []
-  if (signedTransactions.length !== expectedHashes.length || signedTransactions.some((transaction, index) => transactionMessageHash(transaction) !== expectedHashes[index])) return response.status(400).json({ error: "Signed transaction does not match the reviewed order" })
+  let hashesMatch = signedTransactions.length === expectedHashes.length
+  if (hashesMatch) {
+    try { hashesMatch = signedTransactions.every((transaction, index) => transactionMessageHash(transaction) === expectedHashes[index]) } catch { hashesMatch = false }
+  }
+  if (!hashesMatch) return response.status(400).json({ error: "Signed transaction does not match the reviewed order" })
   await updateStoredOrder(orderId, "submitted")
   try {
     let signature

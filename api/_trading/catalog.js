@@ -42,7 +42,8 @@ function normalizeResponse(payload) {
     logoUrl: row.imageUrl ?? row.logoUrl ?? null,
     price: Number(row.stats?.price ?? row.canonicalMarket?.price ?? row.price ?? 0),
     change24h: Number(row.stats?.priceChange24hPercent ?? row.change24h ?? 0),
-    sparkline: row.sparkline ?? [45, 47, 46, 50, 49, 53, 55, 54, 58, 57, 61, 63],
+    // A missing sparkline is an unavailable data point, never a synthetic chart.
+    sparkline: Array.isArray(row.sparkline) ? row.sparkline.filter((value) => typeof value === "number" && Number.isFinite(value)) : [],
     variants: collectVariants(row),
   })).filter((stock) => stock.assetId && stock.variants.length > 0)
 }
@@ -67,14 +68,22 @@ async function enrichPrices(stocks) {
 }
 
 async function finalize(stocks, mode, reason) {
-  const merged = mergeCatalog(stocks, loadOverrides().assets)
+  const publicRelease = process.env.KOVE_PUBLIC_RELEASE === "true"
+  // Static overrides are a test/development seam. A public live catalog must
+  // be the provider's canonical universe so stale mints, prices, or logos
+  // cannot leak back into a healthy response.
+  const merged = publicRelease && mode === "live" ? structuredClone(stocks) : mergeCatalog(stocks, loadOverrides().assets)
   await enrichPrices(merged)
-  return { stocks: merged, mode, reason }
+  return { stocks: merged.filter((stock) => Number.isFinite(stock.price) && stock.price > 0), mode, reason }
 }
 
 export async function getCatalog({ force = false } = {}) {
-  if (!force && cache.value && cache.expiresAt > Date.now()) return cache.value
-  if (!process.env.TOKENS_API_KEY) return finalize(fixtureStocks, "fixture", "missing-tokens-key")
+  const publicRelease = process.env.KOVE_PUBLIC_RELEASE === "true"
+  if (!force && cache.value && cache.expiresAt > Date.now() && (!publicRelease || cache.value.mode === "live")) return cache.value
+  if (!process.env.TOKENS_API_KEY) {
+    if (publicRelease) return { stocks: [], mode: "unavailable", reason: "missing-tokens-key" }
+    return finalize(fixtureStocks, "fixture", "missing-tokens-key")
+  }
   try {
     const response = await fetch(`${TOKENS_BASE_URL}/assets/curated?list=stocks&groupBy=asset&limit=500&variantsMode=all&primaryVariantStrategy=execution_quality`, {
       headers: { "x-api-key": process.env.TOKENS_API_KEY },
@@ -84,10 +93,13 @@ export async function getCatalog({ force = false } = {}) {
     const stocks = normalizeResponse(await response.json())
     if (!stocks.length) throw new Error("Tokens API returned no stock variants")
     cache.value = await finalize(stocks, "live", "live")
-    cache.expiresAt = Date.now() + 60 * 60 * 1_000
+    // Keep list prices/logos reasonably fresh without turning every pull-to-refresh
+    // into an unbounded provider fan-out. Quotes remain independently live.
+    cache.expiresAt = Date.now() + 5 * 60 * 1_000
     return cache.value
   } catch (error) {
-    console.error("catalog fallback", error)
+    console.error("catalog upstream error", error)
+    if (publicRelease) return { stocks: [], mode: "unavailable", reason: "upstream-error" }
     return finalize(fixtureStocks, "fixture", "upstream-error")
   }
 }

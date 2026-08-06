@@ -74,7 +74,7 @@ test("detail serves live token stats + five history ranges from Tokens.xyz", asy
   assert.match(result.headers["Cache-Control"], /s-maxage=60/)
 })
 
-test("detail falls back to fixture (503) when Tokens.xyz stats fail", async () => {
+test("detail fails closed with 503 when Tokens.xyz stats fail", async () => {
   stubFetch({ statsOk: false })
   const result = await invoke(detailHandler, { method: "GET", query: { assetId: "apple" } })
   assert.equal(result.status, 503)

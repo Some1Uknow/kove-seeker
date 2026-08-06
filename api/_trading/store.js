@@ -4,6 +4,8 @@ import { getPool } from "../_waitlist-db.js"
 
 const memoryOrders = globalThis.__koveOrders ?? new Map()
 globalThis.__koveOrders = memoryOrders
+const memoryQuotes = globalThis.__koveQuotes ?? new Map()
+globalThis.__koveQuotes = memoryQuotes
 
 // Idempotency: client-generated key -> order id, TTL 10 minutes (covers double-submit
 // and retry windows). In-memory like memoryOrders; serverless instances share nothing,
@@ -195,10 +197,30 @@ export async function listStoredOrders(walletAddress) {
 }
 
 export async function storeQuoteSnapshot(quote, walletAddress = null) {
+  memoryQuotes.set(quote.quoteId, { quote, walletAddress, expiresAt: new Date(quote.expiresAt).getTime() })
   if (!hasDatabase()) return
   await ensureSchema()
   await getPool().query(`insert into quote_snapshots (id,wallet_address,asset_id,input_amount_raw,response,expires_at) values ($1,$2,$3,$4,$5,$6)`, [quote.quoteId, walletAddress, quote.assetId, Math.round(Number(quote.inputAmountUsdc) * 1_000_000), quote, quote.expiresAt])
   for (const candidate of quote.candidates) await getPool().query(`insert into quote_candidates (id,quote_id,variant_id,venue,candidate,is_winner) values ($1,$2,$3,$4,$5,$6)`, [candidate.id, quote.quoteId, candidate.variantId, candidate.venue, candidate, candidate.id === quote.winnerId])
+}
+
+export async function getQuoteSnapshot(id, walletAddress = null) {
+  const memory = memoryQuotes.get(id)
+  if (memory) {
+    if (memory.expiresAt <= Date.now()) {
+      memoryQuotes.delete(id)
+      return null
+    }
+    if (memory.walletAddress && walletAddress && memory.walletAddress !== walletAddress) return null
+    return memory.quote
+  }
+  if (!hasDatabase()) return null
+  await ensureSchema()
+  const result = await getPool().query(`select response, wallet_address, expires_at from quote_snapshots where id=$1`, [id])
+  const row = result.rows[0]
+  if (!row || new Date(row.expires_at).getTime() <= Date.now()) return null
+  if (row.wallet_address && walletAddress && row.wallet_address !== walletAddress) return null
+  return row.response
 }
 
 export async function storeEligibility(walletAddress, countryCode) {

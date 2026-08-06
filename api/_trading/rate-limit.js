@@ -17,7 +17,8 @@ function clientIp(request) {
  * Returns true when the request is allowed, false when it exceeds the limit.
  */
 export function rateLimit(request, { limit, windowMs }) {
-  const key = `${clientIp(request)}`
+  const path = request.url?.split("?")[0] ?? "unknown"
+  const key = `${path}:${clientIp(request)}`
   const now = Date.now()
   const entry = windows.get(key)
   if (!entry || entry.resetAt <= now) {

@@ -1,8 +1,16 @@
 import { normalizeCandidate } from "../normalize.js"
 import { getFeeReceiver } from "../fees.js"
 import { USDC_MINT } from "./tokens.js"
+import { PublicKey } from "@solana/web3.js"
 
 const RAYDIUM_BASE = "https://transaction-v1.raydium.io"
+const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+const TOKEN_2022_PROGRAM_ID = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
+
+function associatedTokenAddress(mint, owner, tokenProgram) {
+  return PublicKey.findProgramAddressSync([owner.toBuffer(), tokenProgram.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM_ID)[0].toBase58()
+}
 
 async function fetchJson(url, init = {}, timeoutMs = 4_000) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
@@ -29,12 +37,10 @@ export const raydiumVenue = {
   },
 
   async buildOrder(variant, inputAmountRaw, walletAddress) {
-    const { PublicKey } = await import("@solana/web3.js")
-    const { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } = await import("@solana/spl-token")
     const tokenProgram = variant.tokenProgram === "token-2022" ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID
     const owner = new PublicKey(walletAddress)
-    const inputAccount = getAssociatedTokenAddressSync(new PublicKey(USDC_MINT), owner, false, TOKEN_PROGRAM_ID).toBase58()
-    const outputAccount = getAssociatedTokenAddressSync(new PublicKey(variant.mint), owner, false, tokenProgram).toBase58()
+    const inputAccount = associatedTokenAddress(new PublicKey(USDC_MINT), owner, TOKEN_PROGRAM_ID)
+    const outputAccount = associatedTokenAddress(new PublicKey(variant.mint), owner, tokenProgram)
     const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", txVersion: "V0" })
     const quote = await fetchJson(`${RAYDIUM_BASE}/compute/swap-base-in?${params}`)
     if (!quote.success || !quote.data) throw new Error("Raydium quote expired")

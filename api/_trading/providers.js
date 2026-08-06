@@ -1,5 +1,5 @@
 import { fixtureQuoteCandidates } from "./fixtures.js"
-import { deriveMultiplier, normalizeCandidate, rankCandidates } from "./normalize.js"
+import { deriveMultiplier, rankCandidates } from "./normalize.js"
 import { venueRegistry } from "./venues.js"
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
@@ -43,7 +43,11 @@ export async function quoteStock(stock, inputAmountUsdc, mode) {
     const candidates = fixtureQuoteCandidates(stock, inputAmountUsdc)
     return { candidates, sourcesChecked: venueRegistry.list().map((venue) => venue.key), warnings: ["Fixture quotes are active because live catalog/provider configuration is incomplete."], mode: "fixture" }
   }
-  const attempts = stock.variants.flatMap((variant) => venueRegistry.list().map(async (adapter) => {
+  // Only venues that can build a signable order belong in a live buy quote.
+  // Titan remains available for isolated price/fixture tests until its swap
+  // credentials and order builder are production-ready.
+  const liveVenues = venueRegistry.list().filter((adapter) => adapter.orderCapable !== false)
+  const attempts = stock.variants.flatMap((variant) => liveVenues.map(async (adapter) => {
     try { return { candidate: await adapter.quote(stock, await resolveVariantMultiplier(variant), inputAmountRaw), error: null, source: adapter.key } }
     catch (error) { return { candidate: null, error: `${variant.symbol} on ${adapter.key}: ${error instanceof Error ? error.message : "unavailable"}`, source: adapter.key } }
   }))

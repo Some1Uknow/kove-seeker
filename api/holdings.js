@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js"
+import { requireWalletSession } from "./_auth.js"
 import { getCatalog } from "./_trading/catalog.js"
 import { listStoredOrders } from "./_trading/store.js"
 
@@ -16,9 +17,11 @@ async function rpc(method, params) {
 }
 
 export default async function handler(request, response) {
+  response.setHeader("Cache-Control", "no-store")
   if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed" }) }
   const walletAddress = String(request.query?.walletAddress ?? "")
   if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
+  if (!requireWalletSession(request, response, walletAddress)) return
   try {
     const [catalog, legacy, token2022, orders] = await Promise.all([
       getCatalog(),
@@ -49,6 +52,6 @@ export default async function handler(request, response) {
     return response.status(200).json({ holdings })
   } catch (error) {
     console.error("holdings error", error)
-    return response.status(503).json({ error: error instanceof Error ? error.message : "Holdings unavailable" })
+    return response.status(503).json({ error: "Holdings are temporarily unavailable" })
   }
 }

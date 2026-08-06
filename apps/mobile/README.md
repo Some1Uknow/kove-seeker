@@ -1,6 +1,6 @@
 # Kove Stocks Mobile
 
-Android-first Expo/React Native prototype for comparing Solana tokenized-stock issuer variants and swap routes.
+Android-first Expo/React Native app for comparing Solana tokenized-stock issuer variants and live swap routes.
 
 ## Run locally on macOS
 
@@ -20,9 +20,9 @@ From the repository root:
 6. Run `pnpm mobile:android`. Expo Go cannot load MWA native modules, so this command creates and installs a custom development build.
 7. For later JavaScript-only sessions, keep the development build installed and run `pnpm mobile:start`.
 
-If the API is unavailable, catalog and quote screens fall back to clearly labeled fixture data. Creating even a fixture order still requires the local API server.
+Release builds never fall back to fixture stocks, charts, quotes, holdings, or orders. A missing or unreachable live provider renders an explicit unavailable state. Local server tests may still exercise fixture adapters, but those adapters are blocked by `KOVE_PUBLIC_RELEASE=true`.
 
-The app intentionally falls back to a labeled fixture mode when the API or provider keys are unavailable. Live orders also require `TRADING_ENABLED=true` and an explicit `ALLOWED_COUNTRY_CODES` allowlist on the server.
+Live orders require `TRADING_ENABLED=true`, an explicit `ALLOWED_COUNTRY_CODES` allowlist, `KOVE_PUBLIC_RELEASE=true`, `KOVE_SESSION_SECRET`, and a wallet signature session. `TOKENS_API_KEY` and `ALPHAVANTAGE_API_KEY` stay server-side; do not prefix either with `EXPO_PUBLIC_`.
 
 ## Verification
 
@@ -31,3 +31,4 @@ The app intentionally falls back to a labeled fixture mode when the API or provi
 - `pnpm build`
 - Android emulator: connect, rejection, timeout, background/foreground, offline recovery.
 - Physical Android device: real MWA wallet and a deliberately low-value USDC mainnet order before production signoff.
+- Release build: `EXPO_PUBLIC_API_URL` must be an `https://` origin; `orientation=default` and automatic light/dark system appearance are intentional for Seeker foldables/tablets.

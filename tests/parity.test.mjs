@@ -1,12 +1,7 @@
-// Fixture price parity guard.
-//
-// catalog-overrides.json is the single source of truth for fixture prices.
-// This test fails if the server fixtures (api/_trading/fixtures.js) or the
-// mobile fixtures (apps/mobile/src/fixtures.ts) drift from it for any shared
-// assetId — a list price that disagrees with the quote price is a
-// consumer-visible defect.
+// Fixture price parity guard for server-only test adapters. The public mobile
+// bundle intentionally has no fixture catalog.
 
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -42,16 +37,6 @@ test("server fixture prices match catalog-overrides for shared assets", () => {
   }
 })
 
-test("mobile fixture prices match catalog-overrides for shared assets", () => {
-  const mobileFixtures = extractPrices("apps/mobile/src/fixtures.ts")
-  const overrides = extractOverrides()
-  const shared = Object.keys(mobileFixtures).filter((id) => overrides[id] !== undefined)
-  assert.ok(shared.length > 0, "expected at least one shared asset")
-  for (const assetId of shared) {
-    assert.equal(
-      mobileFixtures[assetId],
-      overrides[assetId],
-      `mobile fixture price for ${assetId} (${mobileFixtures[assetId]}) drifted from override (${overrides[assetId]})`,
-    )
-  }
+test("mobile bundle has no fixture catalog", () => {
+  assert.equal(existsSync(new URL("apps/mobile/src/fixtures.ts", ROOT)), false)
 })

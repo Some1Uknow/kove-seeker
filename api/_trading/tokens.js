@@ -1,11 +1,11 @@
 // Tokens.xyz v1 client for live token market stats + OHLCV history.
 // Keyed (x-api-key, same pattern as catalog.js); every failure returns null so
-// callers fall back to labeled fixture data honestly.
+// callers can render an explicit unavailable state.
 
 export const BASE_URL = "https://api.tokens.xyz/v1"
 
 // Mobile ChartRange -> Tokens.xyz interval/range. Intervals: 1m|5m|15m|1H|4H|1D|1W.
-// Token history is young; empty candle sets are handled by the caller's fixture fallback.
+// Token history is young; empty candle sets are handled as an unavailable range.
 export const RANGES = {
   "1D": { interval: "1D", range: "1d" },
   "1W": { interval: "1D", range: "1w" },
@@ -67,6 +67,32 @@ export async function tokensOhlcv(assetId, interval, range) {
   }
 }
 
+// Same source as tokensOhlcv, but preserves candle timestamps for honest charts.
+export async function tokensOhlcvSeries(assetId, interval, range) {
+  const key = `${assetId}:${range}`
+  const hit = cached(ohlcvCache, key)
+  if (Array.isArray(hit) && hit.length && typeof hit[0] === "object") return hit
+  try {
+    const url = `${BASE_URL}/assets/${encodeURIComponent(assetId)}/ohlcv?interval=${interval}&range=${encodeURIComponent(range)}`
+    const response = await fetchWithTimeout(url)
+    if (!response?.ok) return null
+    const payload = await response.json()
+    const candles = payload?.candles
+    if (!Array.isArray(candles) || candles.length === 0) return null
+    const series = candles
+      .map((candle) => {
+        const timestamp = candle?.timestamp ?? candle?.time ?? candle?.t
+        const close = candle?.close
+        const parsedTime = typeof timestamp === "string" ? Date.parse(timestamp) : Number(timestamp)
+        return { timestamp: parsedTime < 10_000_000_000 ? parsedTime * 1_000 : parsedTime, close }
+      })
+      .filter((point) => Number.isFinite(point.timestamp) && typeof point.close === "number" && Number.isFinite(point.close))
+    return series.length ? series : null
+  } catch {
+    return null
+  }
+}
+
 export async function tokensAssetStats(assetId) {
   const hit = cached(statsCache, assetId)
   if (hit) return hit
@@ -79,15 +105,16 @@ export async function tokensAssetStats(assetId) {
     if (!Array.isArray(variants) || variants.length === 0) return null
     // Primary executable variant = highest-liquidity first (API sorts by liquidity).
     const market = variants[0]?.market
-    if (!market || typeof market.price !== "number") return null
+    const price = Number(market?.price)
+    if (!market || !Number.isFinite(price) || price <= 0) return null
     const stats = {
-      marketCapUsd: market.marketCap ?? 0,
-      fdvUsd: typeof market.fdv === "number" ? market.fdv : null,
-      priceUsd: market.price,
-      change24hPct: typeof market.priceChange24hPercent === "number" ? market.priceChange24hPercent : null,
-      volume24hUsd: market.volume24hUSD ?? 0,
-      liquidityUsd: typeof market.liquidity === "number" ? market.liquidity : null,
-      holders: typeof market.holder === "number" ? market.holder : null,
+      marketCapUsd: Number(market.marketCap) || 0,
+      fdvUsd: Number.isFinite(Number(market.fdv)) ? Number(market.fdv) : null,
+      priceUsd: price,
+      change24hPct: Number.isFinite(Number(market.priceChange24hPercent)) ? Number(market.priceChange24hPercent) : null,
+      volume24hUsd: Number(market.volume24hUSD) || 0,
+      liquidityUsd: Number.isFinite(Number(market.liquidity)) ? Number(market.liquidity) : null,
+      holders: Number.isFinite(Number(market.holder)) ? Number(market.holder) : null,
     }
     statsCache.set(assetId, { value: stats, expiresAt: Date.now() + STATS_TTL_MS })
     return stats

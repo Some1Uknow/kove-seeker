@@ -1,8 +1,9 @@
 import { PublicKey } from "@solana/web3.js"
+import { requireWalletSession } from "./_auth.js"
 import { findStock } from "./_trading/catalog.js"
 import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder, quoteSingle } from "./_trading/providers.js"
 import { rateLimit } from "./_trading/rate-limit.js"
-import { createStoredOrder, findIdempotencyOrderId, getStoredOrder, listStoredOrders, recordIdempotency, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
+import { createStoredOrder, findIdempotencyOrderId, getQuoteSnapshot, getStoredOrder, listStoredOrders, recordIdempotency, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
 
 const hardRestricted = new Set(["US", "GB", "CA", "AU"])
 
@@ -20,13 +21,30 @@ function assertEligibility(countryCode, mode) {
 }
 
 async function createOrder(request, response) {
-  const candidate = request.body?.candidate
+  const publicRelease = process.env.KOVE_PUBLIC_RELEASE === "true"
+  const quoteId = String(request.body?.quoteId ?? "").trim()
+  const candidateId = String(request.body?.candidateId ?? "").trim()
+  let candidate = request.body?.candidate
   const walletAddress = String(request.body?.walletAddress ?? "")
   const countryCode = String(request.body?.countryCode ?? "").trim().toUpperCase()
   const idempotencyKey = String(request.body?.idempotencyKey ?? "").trim()
+  if (publicRelease) {
+    if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
+    if (!requireWalletSession(request, response, walletAddress)) return
+  }
+  if (quoteId || candidateId || publicRelease) {
+    if (!quoteId || !candidateId) return response.status(400).json({ error: "A live quote snapshot is required" })
+    const snapshot = await getQuoteSnapshot(quoteId, walletAddress || null)
+    if (!snapshot) return response.status(409).json({ error: "Quote expired — request a fresh quote" })
+    candidate = snapshot.candidates.find((item) => item.id === candidateId)
+    if (!candidate || candidate.id !== snapshot.winnerId) return response.status(409).json({ error: "The selected route is no longer the best live route" })
+    if (snapshot.assetId !== candidate.assetId) return response.status(400).json({ error: "Quote asset mismatch" })
+  }
   if (!candidate?.assetId || !candidate?.variantId || !candidate?.venue) return response.status(400).json({ error: "A quote candidate is required" })
   if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
+  if (!requireWalletSession(request, response, walletAddress)) return
   const { stock, mode } = await findStock(candidate.assetId)
+  if (mode === "unavailable") return response.status(503).json({ error: "Live stock data is temporarily unavailable" })
   if (!stock) return response.status(404).json({ error: "Stock not found" })
   const variant = stock.variants.find((item) => item.id === candidate.variantId && item.mint === candidate.outputMint)
   if (!variant) return response.status(400).json({ error: "Issuer variant no longer matches the catalog" })
@@ -77,10 +95,17 @@ async function createOrder(request, response) {
 }
 
 export default async function handler(request, response) {
+  response.setHeader("Cache-Control", "no-store")
   if (request.method === "GET") {
     const walletAddress = String(request.query?.walletAddress ?? "")
     if (!validAddress(walletAddress)) return response.status(400).json({ error: "A valid Solana wallet is required" })
-    return response.status(200).json({ orders: await listStoredOrders(walletAddress) })
+    if (!requireWalletSession(request, response, walletAddress)) return
+    try {
+      return response.status(200).json({ orders: await listStoredOrders(walletAddress) })
+    } catch (error) {
+      console.error("orders list error", error)
+      return response.status(503).json({ error: "Orders are temporarily unavailable" })
+    }
   }
   if (request.method === "POST") {
     if (!rateLimit(request, { limit: 5, windowMs: 60_000 })) {

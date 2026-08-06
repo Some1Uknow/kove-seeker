@@ -1,0 +1,12 @@
+# Server deployment only. Never expose these as EXPO_PUBLIC_* variables.
+KOVE_PUBLIC_RELEASE=true
+KOVE_SESSION_SECRET=replace-with-32-plus-random-characters
+TOKENS_API_KEY=
+ALPHAVANTAGE_API_KEY=
+JUPITER_API_KEY=
+SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=replace-me
+TRADING_ENABLED=false
+ALLOWED_COUNTRY_CODES=
+KOVE_FEE_BPS=10
+KOVE_FEE_RECEIVER=
+DATABASE_URL=postgresql://user:password@host/database

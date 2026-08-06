@@ -4,10 +4,12 @@ import { transact } from "@solana-mobile/mobile-wallet-adapter-protocol-web3js"
 import { PublicKey, VersionedTransaction } from "@solana/web3.js"
 import { Buffer } from "buffer"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { getApiConfig, getAuthChallenge, setSessionToken, verifyAuth } from "./api"
 import { WalletContext } from "./wallet"
 
 const identity = { name: "Kove", uri: "https://kove.finance", icon: "favicon.png" }
 const AUTH_TOKEN_KEY = "kove_mwa_auth"
+const SESSION_TOKEN_KEY = "kove_api_session"
 
 function normalizeAddress(account: { address: string; publicKey?: PublicKey }) {
   if (account.publicKey) return account.publicKey.toBase58()
@@ -26,10 +28,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Address stays in AsyncStorage (public info); the MWA auth token lives in
     // SecureStore (keychain/keystore) and is excluded from Android backups.
-    Promise.all([AsyncStorage.getItem("kove_wallet_address"), SecureStore.getItemAsync(AUTH_TOKEN_KEY)])
-      .then(([savedAddress, token]) => {
+    Promise.all([AsyncStorage.getItem("kove_wallet_address"), SecureStore.getItemAsync(AUTH_TOKEN_KEY), SecureStore.getItemAsync(SESSION_TOKEN_KEY)])
+      .then(([savedAddress, token, session]) => {
         setAddress(savedAddress)
         setAuthToken(token)
+        setSessionToken(session)
       })
       .catch(() => {})
   }, [])
@@ -37,12 +40,30 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const connect = useCallback(async () => {
     setConnecting(true)
     try {
-      const result = await transact(async (wallet) => wallet.authorize({ chain: "solana:mainnet", identity }))
-      const nextAddress = normalizeAddress(result.accounts[0] as { address: string; publicKey?: PublicKey })
+      const result = await transact(async (wallet) => {
+        const authorized = await wallet.authorize({ chain: "solana:mainnet", identity })
+        const nextAddress = normalizeAddress(authorized.accounts[0] as { address: string; publicKey?: PublicKey })
+        const challenge = await getAuthChallenge(nextAddress)
+        const signed = await wallet.signMessages({ addresses: [nextAddress], payloads: [new Uint8Array(Buffer.from(challenge.message, "utf8"))] })
+        return { authorized, nextAddress, challenge, signature: Buffer.from(signed[0]!).toString("base64") }
+      })
+      const nextAddress = result.nextAddress
       await AsyncStorage.setItem("kove_wallet_address", nextAddress).catch(() => {})
-      await SecureStore.setItemAsync(AUTH_TOKEN_KEY, result.auth_token).catch(() => {})
+      await SecureStore.setItemAsync(AUTH_TOKEN_KEY, result.authorized.auth_token).catch(() => {})
+      let session = ""
+      try {
+        session = (await verifyAuth(nextAddress, result.challenge.nonce, result.challenge.message, result.signature)).sessionToken
+      } catch (error) {
+        // Local development servers may not have a session secret yet. Public
+        // release builds fail closed at the API boundary.
+        if (!__DEV__ || !getApiConfig().isLocal) throw error
+      }
+      if (session) {
+        await SecureStore.setItemAsync(SESSION_TOKEN_KEY, session).catch(() => {})
+        setSessionToken(session)
+      }
       setAddress(nextAddress)
-      setAuthToken(result.auth_token)
+      setAuthToken(result.authorized.auth_token)
       return nextAddress
     } finally {
       setConnecting(false)
@@ -51,7 +72,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const disconnect = useCallback(async () => {
     await AsyncStorage.multiRemove(["kove_wallet_address"]).catch(() => {})
-    await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY).catch(() => {})
+    await Promise.all([SecureStore.deleteItemAsync(AUTH_TOKEN_KEY), SecureStore.deleteItemAsync(SESSION_TOKEN_KEY)]).catch(() => {})
+    setSessionToken(null)
     setAddress(null)
     setAuthToken(null)
   }, [])

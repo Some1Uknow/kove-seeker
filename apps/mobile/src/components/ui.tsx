@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Image, StyleSheet, Text, View } from "react-native"
 import { colors, radius } from "../theme"
 import type { Stock } from "../types"
@@ -19,7 +19,9 @@ export function compactNumber(value: number) {
 }
 
 export function StockMark({ stock, size = 44 }: { stock: Stock; size?: number }) {
-  if (stock.logoUrl) return <Image source={{ uri: stock.logoUrl }} style={{ width: size, height: size, borderRadius: size / 3 }} />
+  const [logoFailed, setLogoFailed] = useState(false)
+  useEffect(() => setLogoFailed(false), [stock.logoUrl])
+  if (stock.logoUrl && /^https:\/\//.test(stock.logoUrl) && !logoFailed) return <Image source={{ uri: stock.logoUrl }} onError={() => setLogoFailed(true)} style={{ width: size, height: size, borderRadius: size / 3 }} accessibilityLabel={`${stock.name} logo`} />
   return (
     <View style={[styles.mark, { width: size, height: size, borderRadius: size / 3 }]}>
       <Text style={[styles.markText, { fontSize: Math.max(11, size * 0.28) }]}>{stock.ticker.slice(0, 2)}</Text>

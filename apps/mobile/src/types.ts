@@ -44,7 +44,7 @@ export type QuoteCandidate = {
   effectivePriceUsd: string
   minOutputRaw: string
   priceImpactBps: number
-  estimatedNetworkFeeUsd: string
+  estimatedNetworkFeeUsd: string | null
   feeBps?: number
   estimatedKoveFeeUsd?: number
   expiresAt: string
@@ -61,7 +61,6 @@ export type QuoteResponse = {
   warnings: string[]
   expiresAt: string
   mode: "live" | "fixture"
-  solUsd?: number | null
 }
 
 export type HoldingVariant = {
@@ -109,6 +108,22 @@ export type Order = {
 
 export type ChartRange = "1D" | "1W" | "1M" | "1Y" | "5Y"
 
+export type ChartPoint = { timestamp: number; close: number }
+
+export type CompanyFinancials = {
+  marketCapUsd: number | null
+  peRatio: number | null
+  eps: number | null
+  dividendYield: number | null
+  beta: number | null
+  fiftyTwoWeekHigh: number | null
+  fiftyTwoWeekLow: number | null
+  revenueTtmUsd: number | null
+  profitMargin: number | null
+  sector: string | null
+  fiscalYearEnd: string | null
+}
+
 // Token market stats (Tokens.xyz): these are the TOKEN's stats — not the
 // underlying equity's fundamentals (no P/E etc. exists for a tokenized stock).
 export type StockFinancials = {
@@ -125,13 +140,14 @@ export type NewsItem = {
   id: string
   title: string
   source: string
-  minutesAgo: number
+  url?: string | null
+  publishedAt?: string | null
+  minutesAgo?: number
 }
 
 export type StockDetailData = {
-  source: "fixture" | "live"
+  source: "live"
+  asOf?: string
   financials: StockFinancials
-  news: NewsItem[]
-  sentiment: { score: number; label: string }
-  history: Record<ChartRange, number[]>
+  history: Record<ChartRange, ChartPoint[] | number[]>
 }

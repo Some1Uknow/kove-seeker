@@ -67,7 +67,7 @@ test("titan quote without a configured key rejects with a clear message", async 
   }
 })
 
-test("live quoteStock reports titan's missing key in warnings without failing the quote", async () => {
+test("live quoteStock excludes Titan until it can build a signable order", async () => {
   const previousKey = process.env.TITAN_API_KEY
   const previousMode = process.env.TOKENS_API_KEY
   delete process.env.TITAN_API_KEY
@@ -80,7 +80,8 @@ test("live quoteStock reports titan's missing key in warnings without failing th
       ],
     }
     const result = await quoteStock(stock, "500", "live")
-    assert.ok(result.warnings.some((warning) => warning.includes("TITAN_API_KEY")), "titan key warning surfaces")
+    assert.equal(result.warnings.some((warning) => warning.includes("TITAN_API_KEY")), false, "unusable venue is not presented as a live route")
+    assert.deepEqual(result.sourcesChecked, ["jupiter", "raydium", "orca"])
     assert.equal(result.mode, "live")
   } finally {
     if (previousKey !== undefined) process.env.TITAN_API_KEY = previousKey

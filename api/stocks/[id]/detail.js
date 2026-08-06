@@ -1,10 +1,9 @@
 import { getCatalog } from "../../_trading/catalog.js"
-import { RANGES, tokensAssetStats, tokensOhlcv } from "../../_trading/tokens.js"
+import { RANGES, tokensAssetStats, tokensOhlcvSeries } from "../../_trading/tokens.js"
 
 // GET /api/stocks/:assetId/detail — live token market stats + price history from
-// Tokens.xyz (same keyed source as the catalog). Falls back to HTTP 503 when the
-// provider is unavailable so the mobile client keeps its labeled fixture detail
-// (demo chips) instead of silently showing stale data.
+// Tokens.xyz (the same keyed source as the catalog). A provider outage is an
+// explicit 503; the public app never substitutes synthetic history.
 const CACHE_TTL_MS = 60_000
 const detailCache = new Map() // assetId -> { value, expiresAt }
 
@@ -23,28 +22,30 @@ export default async function handler(request, response) {
     return response.status(200).json({ detail: cachedDetail.value })
   }
 
-  const catalog = await getCatalog({ force: request.query?.refresh === "1" })
+  const catalog = await getCatalog()
+  if (catalog.mode === "unavailable") {
+    response.setHeader("Cache-Control", "no-store")
+    return response.status(503).json({ error: "Live stock data is temporarily unavailable" })
+  }
   const stock = catalog.stocks.find((item) => item.assetId === assetId)
   if (!stock) return response.status(404).json({ error: "Unknown asset" })
 
   const financials = await tokensAssetStats(assetId)
   if (!financials) {
     response.setHeader("Cache-Control", "no-store")
-    return response.status(503).json({ error: "Live market data unavailable — fixture detail is labeled" })
+    return response.status(503).json({ error: "Live market data is temporarily unavailable" })
   }
 
   const history = {}
   for (const range of Object.keys(RANGES)) {
     const { interval, range: tokensRange } = RANGES[range]
-    const closes = await tokensOhlcv(assetId, interval, tokensRange)
-    history[range] = closes ?? [] // empty range -> mobile falls back to its fixture series
+    history[range] = (await tokensOhlcvSeries(assetId, interval, tokensRange)) ?? []
   }
 
   const detail = {
     source: "live",
+    asOf: new Date().toISOString(),
     financials,
-    news: [], // no keyless news source — mobile hides the empty section
-    sentiment: { score: 0, label: "—" }, // no sentiment source — mobile hides it
     history,
   }
 

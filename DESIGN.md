@@ -53,3 +53,13 @@ Direction: **extremely minimal, light themed, Groww-family blend** (teal primary
 
 ### 6. Holdings
 - Connected wallet → current value card + per-stock holdings with issuer breakdown. Not connected → connect CTA.
+
+## Public build amendment (2026-08-06)
+
+The original prototype notes above are superseded wherever they describe seeded or illustrative data. The release surface follows these rules:
+
+- Live Tokens.xyz catalog/logo/price/history only. A missing key, provider timeout, empty candle set, or invalid payload is an honest unavailable state; it is never replaced with a generated sparkline, fixture price, lorem headline, sentiment score, or demo order.
+- Detail actions are separate tabs: `Overview`, `Financials`, and `News`. Financials and news are server-side licensed-provider calls with source and timestamp; each section has loading, empty, error, and retry states.
+- `Buy` opens the buy page directly with an empty USDC amount. There is no “Find best quote” intermediate CTA and no cosmetic SOL conversion. The server chooses and locks the best executable route for each refresh.
+- Route rows show real local Jupiter, Raydium, and Orca marks, live output, quote age, and a green/red change flash. Re-ranking uses a soft layout animation and respects reduced-motion preferences where the platform exposes them.
+- Android release configuration is `userInterfaceStyle: automatic`, orientation `default`, and resizable. Every control has an accessible label/role/state and a 48dp target wherever it is actionable. Provider keys are server-only.

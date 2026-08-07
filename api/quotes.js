@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { waitUntil } from "@vercel/functions"
 import { findStock } from "./_trading/catalog.js"
 import { quoteStock } from "./_trading/providers.js"
 import { rateLimit } from "./_trading/rate-limit.js"
@@ -24,11 +25,11 @@ export default async function handler(request, response) {
   if (!stock) return response.status(404).json({ error: "Stock not found" })
   try {
     const result = await quoteStock(stock, inputAmountUsdc, mode)
-    if (!result.candidates.length) return response.status(503).json({ error: "No executable stock route is currently available", sourcesChecked: result.sourcesChecked, warnings: result.warnings })
+    if (!result.candidates.length) return response.status(503).json({ error: "No executable stock route is currently available", sourcesChecked: result.sourcesChecked, routeStatuses: result.routeStatuses, warnings: result.warnings })
     const expiresAt = result.candidates.reduce((earliest, candidate) => new Date(candidate.expiresAt).getTime() < new Date(earliest).getTime() ? candidate.expiresAt : earliest, result.candidates[0].expiresAt)
     const quoteWallet = isPublicRelease() && requestedWallet ? sessionWallet(request) : requestedWallet || null
-    const quote = { quoteId: randomUUID(), assetId, inputAmountUsdc: inputAmountUsdc.toFixed(2), winnerId: result.candidates[0].id, candidates: result.candidates, sourcesChecked: result.sourcesChecked, warnings: result.warnings, expiresAt, mode: result.mode }
-    await storeQuoteSnapshot(quote, quoteWallet).catch((error) => console.error("quote snapshot error", error))
+    const quote = { quoteId: randomUUID(), assetId, inputAmountUsdc: inputAmountUsdc.toFixed(2), winnerId: result.candidates[0].id, candidates: result.candidates, sourcesChecked: result.sourcesChecked, routeStatuses: result.routeStatuses, warnings: result.warnings, expiresAt, mode: result.mode }
+    waitUntil(storeQuoteSnapshot(quote, quoteWallet).catch((error) => console.error("quote snapshot error", error)))
     return response.status(200).json(quote)
   } catch (error) {
     console.error("quote error", error)

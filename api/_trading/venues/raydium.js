@@ -32,7 +32,9 @@ export const raydiumVenue = {
     return normalizeCandidate({
       stock, variant, venue: "raydium", venueLabel: "Raydium", routeLabel: "Raydium direct route", adapterKind: "direct",
       inputAmountRaw, outputAmountRaw: body.data.outputAmount, minOutputRaw: body.data.otherAmountThreshold ?? body.data.minOutputAmount,
-      priceImpactBps: Number(body.data.priceImpactPct ?? 0) * 10_000, expiresAt: new Date(Date.now() + 10_000).toISOString(),
+      // Raydium returns percentage units (0.06 = 0.06%), unlike Jupiter's
+      // fractional priceImpactPct (0.0006 = 0.06%). Percent -> bps is ×100.
+      priceImpactBps: Number(body.data.priceImpactPct ?? 0) * 100, expiresAt: new Date(Date.now() + 10_000).toISOString(),
     })
   },
 

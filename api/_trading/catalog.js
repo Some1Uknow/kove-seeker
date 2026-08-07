@@ -7,6 +7,11 @@ const TOKENS_BASE_URL = "https://api.tokens.xyz/v1"
 const cache = globalThis.__koveCatalogCache ?? { value: null, expiresAt: 0 }
 globalThis.__koveCatalogCache = cache
 const titanPriceCache = { value: null, expiresAt: 0 }
+const variantCache = globalThis.__koveVariantCache ?? new Map()
+globalThis.__koveVariantCache = variantCache
+const pendingVariants = globalThis.__kovePendingVariants ?? new Map()
+globalThis.__kovePendingVariants = pendingVariants
+const VARIANT_TTL_MS = 60_000
 
 function nullableNumber(value) {
   if (value == null || value === "") return null
@@ -52,6 +57,64 @@ function normalizeResponse(payload) {
     sparkline: Array.isArray(row.sparkline) ? row.sparkline.filter((value) => typeof value === "number" && Number.isFinite(value)) : [],
     variants: collectVariants(row),
   })).filter((stock) => stock.assetId && stock.variants.length > 0)
+}
+
+function canonicalTicker(symbol, assetId) {
+  const value = String(symbol ?? "").trim()
+  if (/on$/i.test(value)) return value.slice(0, -2)
+  if (/x$/i.test(value)) return value.slice(0, -1)
+  return value || String(assetId).toUpperCase()
+}
+
+function canonicalName(name, ticker) {
+  return String(name ?? ticker).replace(/\s+\(Ondo Tokenized\)$/i, "").replace(/\s+xStock$/i, "").trim()
+}
+
+async function hydrateLiveVariants(stockOrAssetId) {
+  const fallbackStock = typeof stockOrAssetId === "string" ? null : stockOrAssetId
+  const assetId = typeof stockOrAssetId === "string" ? stockOrAssetId : stockOrAssetId.assetId
+  const cached = variantCache.get(assetId)
+  if (cached?.expiresAt > Date.now()) return cached.stock ?? (fallbackStock ? { ...fallbackStock, variants: cached.variants } : null)
+
+  let pending = pendingVariants.get(assetId)
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(`${TOKENS_BASE_URL}/assets/${encodeURIComponent(assetId)}/variants`, {
+        headers: { "x-api-key": process.env.TOKENS_API_KEY },
+        signal: AbortSignal.timeout(3_000),
+      })
+      if (!response.ok) throw new Error(`Tokens variants returned ${response.status}`)
+      const payload = await response.json()
+      const rawVariants = Array.isArray(payload.variants) ? payload.variants : []
+      const variants = collectVariants({ assetId, symbol: fallbackStock?.ticker, variants: rawVariants })
+      if (!variants.length) throw new Error(`Tokens returned no variants for ${assetId}`)
+      const primary = rawVariants[0] ?? {}
+      const ticker = fallbackStock?.ticker ?? canonicalTicker(primary.symbol, assetId)
+      const market = primary.market ?? {}
+      const stock = {
+        assetId,
+        ticker,
+        name: fallbackStock?.name ?? canonicalName(primary.name, ticker),
+        logoUrl: fallbackStock?.logoUrl ?? market.logoURI ?? market.logoUri ?? null,
+        price: Number(market.price ?? fallbackStock?.price ?? 0),
+        change24h: nullableNumber(market.priceChange24hPercent ?? fallbackStock?.change24h),
+        sparkline: fallbackStock?.sparkline ?? [],
+        variants,
+      }
+      variantCache.set(assetId, { stock, variants, expiresAt: Date.now() + VARIANT_TTL_MS })
+      return stock
+    })()
+    pendingVariants.set(assetId, pending)
+  }
+
+  try {
+    return await pending
+  } catch {
+    // Keep the catalog's primary variant usable if live variant expansion fails.
+    return fallbackStock
+  } finally {
+    if (pendingVariants.get(assetId) === pending) pendingVariants.delete(assetId)
+  }
 }
 
 async function enrichPrices(stocks) {
@@ -111,6 +174,12 @@ export async function getCatalog({ force = false } = {}) {
 }
 
 export async function findStock(assetId) {
+  if (process.env.TOKENS_API_KEY) {
+    const cachedCatalogStock = cache.value?.mode === "live" ? cache.value.stocks.find((item) => item.assetId === assetId) ?? null : null
+    const liveStock = await hydrateLiveVariants(cachedCatalogStock ?? assetId)
+    if (liveStock) return { stock: liveStock, mode: "live", reason: "live" }
+  }
   const catalog = await getCatalog()
-  return { stock: catalog.stocks.find((item) => item.assetId === assetId) ?? null, mode: catalog.mode, reason: catalog.reason }
+  const stock = catalog.stocks.find((item) => item.assetId === assetId) ?? null
+  return { stock: stock && catalog.mode === "live" ? await hydrateLiveVariants(stock) : stock, mode: catalog.mode, reason: catalog.reason }
 }

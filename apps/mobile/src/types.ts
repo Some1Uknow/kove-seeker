@@ -51,6 +51,19 @@ export type QuoteCandidate = {
   executable: boolean
 }
 
+export type RouteStatus = {
+  variantId: string
+  issuer: string
+  issuerLabel: string
+  symbol: string
+  venue: string
+  venueLabel: string
+  status: "available" | "unavailable"
+  reasonCode: "timeout" | "rate_limited" | "market_closed" | "unsupported_token" | "no_route" | "provider_error" | "high_price_impact" | "not_executable" | "expired" | null
+  reason: string | null
+  candidateId: string | null
+}
+
 export type QuoteResponse = {
   quoteId: string
   assetId: string
@@ -58,6 +71,7 @@ export type QuoteResponse = {
   winnerId: string | null
   candidates: QuoteCandidate[]
   sourcesChecked: string[]
+  routeStatuses: RouteStatus[]
   warnings: string[]
   expiresAt: string
   mode: "live" | "fixture"

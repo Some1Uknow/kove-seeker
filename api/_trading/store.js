@@ -201,7 +201,7 @@ export async function storeQuoteSnapshot(quote, walletAddress = null) {
   if (!hasDatabase()) return
   await ensureSchema()
   await getPool().query(`insert into quote_snapshots (id,wallet_address,asset_id,input_amount_raw,response,expires_at) values ($1,$2,$3,$4,$5,$6)`, [quote.quoteId, walletAddress, quote.assetId, Math.round(Number(quote.inputAmountUsdc) * 1_000_000), quote, quote.expiresAt])
-  for (const candidate of quote.candidates) await getPool().query(`insert into quote_candidates (id,quote_id,variant_id,venue,candidate,is_winner) values ($1,$2,$3,$4,$5,$6)`, [candidate.id, quote.quoteId, candidate.variantId, candidate.venue, candidate, candidate.id === quote.winnerId])
+  await Promise.all(quote.candidates.map((candidate) => getPool().query(`insert into quote_candidates (id,quote_id,variant_id,venue,candidate,is_winner) values ($1,$2,$3,$4,$5,$6)`, [candidate.id, quote.quoteId, candidate.variantId, candidate.venue, candidate, candidate.id === quote.winnerId])))
 }
 
 export async function getQuoteSnapshot(id, walletAddress = null) {

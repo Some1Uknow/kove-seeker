@@ -2,6 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { Image, StyleSheet, Text as NativeText, View } from "react-native"
 import type { TextProps } from "react-native"
 import Svg, { Line, Path } from "react-native-svg"
+import { chartSelectionFromPageX, interpolateChartY } from "../chart-gesture"
+import type { ChartSelection } from "../chart-gesture"
 import { createFrameCoalescer } from "../frame-coalescer"
 import type { FrameCoalescer } from "../frame-coalescer"
 import { colors } from "../theme"
@@ -74,7 +76,7 @@ type ChartCoord = { x: number; y: number }
 const ChartSeries = memo(function ChartSeries({ coords, color, plotHeight, width }: { coords: ChartCoord[]; color: string; plotHeight: number; width: number }) {
   const path = coords.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")
   return (
-    <Svg width={width} height={plotHeight} style={styles.chartVector}>
+    <Svg width={width} height={plotHeight} style={styles.chartVector} pointerEvents="none">
       {[0.25, 0.5, 0.75].map((ratio) => (
         <Line key={ratio} x1={0} y1={plotHeight * ratio} x2={width} y2={plotHeight * ratio} stroke={colors.border} strokeWidth={1} />
       ))}
@@ -86,9 +88,12 @@ const ChartSeries = memo(function ChartSeries({ coords, color, plotHeight, width
 export function LineChart({ points, positive, height = 186 }: { points: ChartPoint[]; positive: boolean; height?: number }) {
   const [width, setWidth] = useState(0)
   const sampledPoints = useMemo(() => downsample(points.filter((point) => Number.isFinite(point.close) && Number.isFinite(point.timestamp))), [points])
-  const [selectedIndex, setSelectedIndex] = useState(Math.max(0, sampledPoints.length - 1))
-  const selectedIndexRef = useRef(Math.max(0, sampledPoints.length - 1))
-  const coalescerRef = useRef<FrameCoalescer<number> | null>(null)
+  const lastPointIndex = Math.max(0, sampledPoints.length - 1)
+  const [selection, setSelection] = useState<ChartSelection>({ index: lastPointIndex, position: lastPointIndex, x: 0 })
+  const selectionRef = useRef<ChartSelection>({ index: lastPointIndex, position: lastPointIndex, x: 0 })
+  const coalescerRef = useRef<FrameCoalescer<ChartSelection> | null>(null)
+  const chartRef = useRef<View | null>(null)
+  const chartLeftRef = useRef(0)
   const color = positive ? colors.greenDeep : colors.red
   const plotHeight = height - 38
   const pad = 8
@@ -105,40 +110,50 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
       y: plotHeight - pad - ((point.close - min) / span) * (plotHeight - pad * 2),
     }))
   }, [min, pad, plotHeight, sampledPoints, span, width])
-  const activeIndex = Math.min(selectedIndex, Math.max(0, sampledPoints.length - 1))
+  const activeIndex = Math.min(selection.index, lastPointIndex)
   const selected = sampledPoints[activeIndex]
   const selectedCoord = coords[activeIndex]
+  const pointerCoord = coords.length ? { x: selection.x || selectedCoord?.x || pad, y: interpolateChartY(coords, selection.position) } : undefined
   const timeFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), [])
   const selectedTime = selected ? timeFormatter.format(new Date(selected.timestamp)) : ""
 
   if (!coalescerRef.current) {
-    coalescerRef.current = createFrameCoalescer<number>(requestAnimationFrame, cancelAnimationFrame, (nextIndex) => {
-      if (nextIndex === selectedIndexRef.current) return
-      selectedIndexRef.current = nextIndex
-      setSelectedIndex(nextIndex)
+    coalescerRef.current = createFrameCoalescer<ChartSelection>(requestAnimationFrame, cancelAnimationFrame, (nextSelection) => {
+      const current = selectionRef.current
+      if (nextSelection.index === current.index && Math.abs(nextSelection.x - current.x) < 0.25) return
+      selectionRef.current = nextSelection
+      setSelection(nextSelection)
     })
   }
 
   useEffect(() => {
-    const lastIndex = Math.max(0, sampledPoints.length - 1)
-    selectedIndexRef.current = lastIndex
+    const lastCoord = coords[lastPointIndex]
+    const nextSelection = { index: lastPointIndex, position: lastPointIndex, x: lastCoord?.x ?? Math.max(pad, width - pad) }
+    selectionRef.current = nextSelection
     coalescerRef.current?.cancel()
-    setSelectedIndex(lastIndex)
-  }, [sampledPoints])
+    setSelection(nextSelection)
+  }, [coords, lastPointIndex, pad, width])
 
   useEffect(() => () => coalescerRef.current?.cancel(), [])
 
-  function selectAt(locationX: number) {
+  function enqueuePageX(pageX: number) {
     if (width <= pad * 2 || sampledPoints.length < 2) return
-    const ratio = Math.max(0, Math.min(1, (locationX - pad) / (width - pad * 2)))
-    coalescerRef.current?.enqueue(Math.round(ratio * (sampledPoints.length - 1)))
+    coalescerRef.current?.enqueue(chartSelectionFromPageX(pageX, chartLeftRef.current, width, pad, sampledPoints.length))
+  }
+
+  function beginScrub(pageX: number) {
+    chartRef.current?.measureInWindow((left) => {
+      chartLeftRef.current = left
+      enqueuePageX(pageX)
+    })
   }
 
   function adjustSelection(direction: -1 | 1) {
-    const nextIndex = Math.max(0, Math.min(sampledPoints.length - 1, selectedIndexRef.current + direction))
-    selectedIndexRef.current = nextIndex
+    const nextIndex = Math.max(0, Math.min(sampledPoints.length - 1, selectionRef.current.index + direction))
+    const nextSelection = { index: nextIndex, position: nextIndex, x: coords[nextIndex]?.x ?? selectionRef.current.x }
+    selectionRef.current = nextSelection
     coalescerRef.current?.cancel()
-    setSelectedIndex(nextIndex)
+    setSelection(nextSelection)
   }
 
   return (
@@ -148,10 +163,17 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
         <AppText style={styles.chartTimestamp}>{selectedTime}</AppText>
       </View>
       <View
+        ref={chartRef}
         style={{ height: plotHeight, width: "100%" }}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onTouchStart={(event) => selectAt(event.nativeEvent.locationX)}
-        onTouchMove={(event) => selectAt(event.nativeEvent.locationX)}
+        onLayout={(event) => {
+          setWidth(event.nativeEvent.layout.width)
+          chartRef.current?.measureInWindow((left) => { chartLeftRef.current = left })
+        }}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderGrant={(event) => beginScrub(event.nativeEvent.pageX)}
+        onResponderMove={(event) => enqueuePageX(event.nativeEvent.pageX)}
+        onResponderTerminationRequest={() => false}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Price chart"
@@ -160,10 +182,10 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
         onAccessibilityAction={(event) => adjustSelection(event.nativeEvent.actionName === "decrement" ? -1 : 1)}
       >
         {width > 0 && <ChartSeries coords={coords} color={color} plotHeight={plotHeight} width={width} />}
-        {width > 0 && selectedCoord && <>
-          <View style={[styles.chartCrosshair, { left: selectedCoord.x }]} />
-          <View style={[styles.chartPointHalo, { left: selectedCoord.x - 7, top: selectedCoord.y - 7, borderColor: color }]} />
-          <View style={[styles.chartPoint, { left: selectedCoord.x - 3.5, top: selectedCoord.y - 3.5, backgroundColor: color }]} />
+        {width > 0 && pointerCoord && <>
+          <View pointerEvents="none" style={[styles.chartCrosshair, { left: pointerCoord.x }]} />
+          <View pointerEvents="none" style={[styles.chartPointHalo, { left: pointerCoord.x - 7, top: pointerCoord.y - 7, borderColor: color }]} />
+          <View pointerEvents="none" style={[styles.chartPoint, { left: pointerCoord.x - 3.5, top: pointerCoord.y - 3.5, backgroundColor: color }]} />
         </>}
       </View>
     </View>

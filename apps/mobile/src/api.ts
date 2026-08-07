@@ -24,10 +24,12 @@ export class NetworkError extends Error {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  details: Record<string, unknown>
+  constructor(status: number, message: string, details: Record<string, unknown> = {}) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.details = details
   }
 }
 
@@ -66,7 +68,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     })
     if (!response.ok) {
       const body = await response.json().catch(() => ({}))
-      throw new ApiError(response.status, typeof body.error === "string" ? body.error : `Request failed (${response.status})`)
+      throw new ApiError(response.status, typeof body.error === "string" ? body.error : `Request failed (${response.status})`, body)
     }
     return response.json() as Promise<T>
   } catch (error) {

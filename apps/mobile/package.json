@@ -5,6 +5,7 @@
   "main": "./index.js",
   "scripts": {
     "start": "expo start --dev-client",
+    "start:go": "KOVE_DEV_CLIENT=0 EXPO_PUBLIC_EXPO_GO=true expo start --go",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
     "release:android": "KOVE_DEV_CLIENT=0 expo prebuild --platform android --clean && KOVE_DEV_CLIENT=0 expo run:android --variant release",

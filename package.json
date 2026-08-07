@@ -15,6 +15,7 @@
     "video:render:kove-investor": "remotion render src/video/Root.tsx KoveInvestorDemo60 public/kove-investor-demo.mp4",
     "video:render:kove-product-demo": "remotion render src/video/Root.tsx KoveProductDemo45 public/kove-product-demo.mp4 --video-bitrate=8M --pixel-format=yuv420p",
     "mobile:start": "pnpm --dir apps/mobile start",
+    "mobile:start:go": "pnpm --dir apps/mobile start:go",
     "mobile:android": "pnpm --dir apps/mobile android",
     "mobile:typecheck": "pnpm --dir apps/mobile typecheck",
     "test:trading": "node --test tests/*.test.mjs"

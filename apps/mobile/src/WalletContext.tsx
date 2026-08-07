@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import * as SecureStore from "expo-secure-store"
-import { transact } from "@solana-mobile/mobile-wallet-adapter-protocol-web3js"
 import { PublicKey, VersionedTransaction } from "@solana/web3.js"
 import { Buffer } from "buffer"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -10,6 +9,15 @@ import { WalletContext } from "./wallet"
 const identity = { name: "Kove", uri: "https://kove.finance", icon: "favicon.png" }
 const AUTH_TOKEN_KEY = "kove_mwa_auth"
 const SESSION_TOKEN_KEY = "kove_api_session"
+const expoGoPreview = process.env.EXPO_PUBLIC_EXPO_GO === "true"
+type MwaTransact = typeof import("@solana-mobile/mobile-wallet-adapter-protocol-web3js")["transact"]
+let mwaTransact: Promise<MwaTransact> | null = null
+
+async function loadMwaTransact() {
+  if (expoGoPreview) throw new Error("Wallet connection requires the Kove development build; Expo Go is preview-only")
+  mwaTransact ??= import("@solana-mobile/mobile-wallet-adapter-protocol-web3js").then(({ transact }) => transact)
+  return mwaTransact
+}
 
 function normalizeAddress(account: { address: string; publicKey?: PublicKey }) {
   if (account.publicKey) return account.publicKey.toBase58()
@@ -40,6 +48,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const connect = useCallback(async () => {
     setConnecting(true)
     try {
+      const transact = await loadMwaTransact()
       const result = await transact(async (wallet) => {
         const authorized = await wallet.authorize({ chain: "solana:mainnet", identity })
         const nextAddress = normalizeAddress(authorized.accounts[0] as { address: string; publicKey?: PublicKey })
@@ -79,6 +88,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const signTransactions = useCallback(async (base64Transactions: string[]) => {
+    const transact = await loadMwaTransact()
     const signing = transact(async (wallet) => {
       if (authToken) await wallet.reauthorize({ identity, auth_token: authToken })
       else await wallet.authorize({ chain: "solana:mainnet", identity })

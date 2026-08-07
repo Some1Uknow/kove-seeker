@@ -19,14 +19,9 @@ import {
   Text,
   TextInput,
   useColorScheme,
-  UIManager,
   View,
 } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
-
-if (Platform.OS === "android" && UIManager?.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true)
-}
 
 import { ApiUnconfiguredError, createOrder, getApiConfig, getHoldings, getOrders, getQuotes, getStocks, submitOrder } from "./src/api"
 import { colors, radius } from "./src/theme"

@@ -73,6 +73,7 @@ test("detail serves live token stats + five history ranges from Tokens.xyz", asy
   for (const range of ["1D", "1W", "1M", "1Y", "5Y"]) {
     assert.ok(result.body.detail.history[range].length >= 4, `${range} populated`)
   }
+  assert.equal(result.body.detail.historyIntervals["1D"], "1m")
   assert.match(result.headers["Cache-Control"], /s-maxage=60/)
 })
 
@@ -96,6 +97,31 @@ test("detail fetches independent chart ranges concurrently", async () => {
   const result = await invoke(detailHandler, { method: "GET", query: { id: "apple" } })
   assert.equal(result.status, 200)
   assert.equal(maxConcurrentHistoryRequests, 5)
+})
+
+test("detail prefers one-minute 1D candles and falls back to the finest populated interval", async () => {
+  const intradayIntervals = []
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes("/variants")) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => variantsJson(), text: async () => "" }
+    }
+    if (href.includes("/ohlcv")) {
+      const requested = new URL(href)
+      const duration = Number(requested.searchParams.get("to")) - Number(requested.searchParams.get("from"))
+      const interval = requested.searchParams.get("interval")
+      if (duration === 24 * 60 * 60) intradayIntervals.push(interval)
+      const closes = duration !== 24 * 60 * 60 || interval === "15m" ? [100, 101, 102] : []
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ohlcvJson(closes), text: async () => "" }
+    }
+    throw new Error(`unexpected fetch: ${href}`)
+  }
+
+  const result = await invoke(detailHandler, { method: "GET", query: { id: "apple" } })
+  assert.equal(result.status, 200)
+  assert.deepEqual(intradayIntervals, ["1m", "5m", "15m"])
+  assert.equal(result.body.detail.history["1D"].length, 3)
+  assert.equal(result.body.detail.historyIntervals["1D"], "15m")
 })
 
 test("detail fails closed with 503 when Tokens.xyz stats fail", async () => {

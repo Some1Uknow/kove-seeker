@@ -1,5 +1,5 @@
 import { getCatalog } from "../../_trading/catalog.js"
-import { RANGES, tokensAssetStats, tokensOhlcvSeries } from "../../_trading/tokens.js"
+import { RANGES, tokensAssetStats, tokensBestOhlcvSeries } from "../../_trading/tokens.js"
 
 // GET /api/stocks/:assetId/detail — live token market stats + price history from
 // Tokens.xyz (the same keyed source as the catalog). A provider outage is an
@@ -36,16 +36,19 @@ export default async function handler(request, response) {
     return response.status(503).json({ error: "Live market data is temporarily unavailable" })
   }
 
-  const history = Object.fromEntries(await Promise.all(Object.entries(RANGES).map(async ([range, config]) => {
-    const points = await tokensOhlcvSeries(assetId, config.interval, config.durationSeconds)
-    return [range, points ?? []]
-  })))
+  const rangeResults = await Promise.all(Object.entries(RANGES).map(async ([range, config]) => {
+    const result = await tokensBestOhlcvSeries(assetId, config)
+    return { range, points: result.points ?? [], interval: result.interval }
+  }))
+  const history = Object.fromEntries(rangeResults.map(({ range, points }) => [range, points]))
+  const historyIntervals = Object.fromEntries(rangeResults.map(({ range, interval }) => [range, interval]))
 
   const detail = {
     source: "live",
     asOf: new Date().toISOString(),
     financials,
     history,
+    historyIntervals,
   }
 
   detailCache.set(assetId, { value: detail, expiresAt: Date.now() + CACHE_TTL_MS })

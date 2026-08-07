@@ -42,7 +42,8 @@ function ohlcvJson(closes) {
 
 test("RANGES covers every mobile ChartRange with valid Tokens.xyz intervals", () => {
   assert.deepEqual(Object.keys(RANGES).sort(), ["1D", "1M", "1W", "1Y", "5Y"].sort())
-  assert.equal(RANGES["1D"].interval, "1H")
+  assert.equal(RANGES["1D"].interval, "1m")
+  assert.deepEqual(RANGES["1D"].fallbackIntervals, ["5m", "15m"])
   assert.equal(RANGES["1D"].durationSeconds, 24 * 60 * 60)
   assert.equal(RANGES["5Y"].interval, "1W")
 })

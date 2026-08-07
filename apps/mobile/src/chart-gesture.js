@@ -1,9 +1,13 @@
-export function chartSelectionFromPageX(pageX, chartLeft, width, pad, pointCount) {
+export function chartSelectionFromLocalX(localX, width, pad, pointCount) {
   const safeCount = Math.max(1, pointCount)
   const usableWidth = Math.max(1, width - pad * 2)
-  const x = Math.max(pad, Math.min(width - pad, pageX - chartLeft))
+  const x = Math.max(pad, Math.min(width - pad, localX))
   const position = ((x - pad) / usableWidth) * (safeCount - 1)
   return { index: Math.round(position), position, x }
+}
+
+export function chartSelectionFromPageX(pageX, chartLeft, width, pad, pointCount) {
+  return chartSelectionFromLocalX(pageX - chartLeft, width, pad, pointCount)
 }
 
 export function interpolateChartY(coords, position) {

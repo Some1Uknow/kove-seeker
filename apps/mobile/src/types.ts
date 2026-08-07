@@ -164,4 +164,5 @@ export type StockDetailData = {
   asOf?: string
   financials: StockFinancials
   history: Record<ChartRange, ChartPoint[] | number[]>
+  historyIntervals?: Partial<Record<ChartRange, string>>
 }

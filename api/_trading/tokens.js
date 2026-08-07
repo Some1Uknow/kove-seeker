@@ -8,7 +8,7 @@ export const BASE_URL = "https://api.tokens.xyz/v1"
 // Intervals: 1m|5m|15m|1H|4H|1D|1W.
 // Token history is young; empty candle sets are handled as an unavailable range.
 export const RANGES = {
-  "1D": { interval: "1H", durationSeconds: 24 * 60 * 60 },
+  "1D": { interval: "1m", fallbackIntervals: ["5m", "15m"], durationSeconds: 24 * 60 * 60 },
   "1W": { interval: "1H", durationSeconds: 7 * 24 * 60 * 60 },
   "1M": { interval: "4H", durationSeconds: 30 * 24 * 60 * 60 },
   "1Y": { interval: "1D", durationSeconds: 365 * 24 * 60 * 60 },
@@ -17,6 +17,7 @@ export const RANGES = {
 
 const STATS_TTL_MS = 300_000
 const OHLCV_TTL_MS = 120_000
+const MINUTE_OHLCV_TTL_MS = 45_000
 const TIMEOUT_MS = 8_000
 
 const statsCache = new Map() // assetId -> { value, expiresAt }
@@ -32,6 +33,10 @@ function cached(map, key) {
 function headers() {
   const apiKey = process.env.TOKENS_API_KEY
   return { "User-Agent": "kove", ...(apiKey ? { "x-api-key": apiKey } : {}) }
+}
+
+function ohlcvTtlMs(interval) {
+  return interval === "1m" ? MINUTE_OHLCV_TTL_MS : OHLCV_TTL_MS
 }
 
 async function fetchWithTimeout(url) {
@@ -68,7 +73,7 @@ export async function tokensOhlcv(assetId, interval, durationSeconds) {
       .map((candle) => candle?.close)
       .filter((value) => typeof value === "number" && Number.isFinite(value))
     if (closes.length === 0) return null
-    ohlcvCache.set(key, { value: closes, expiresAt: Date.now() + OHLCV_TTL_MS })
+    ohlcvCache.set(key, { value: closes, expiresAt: Date.now() + ohlcvTtlMs(interval) })
     return closes
   } catch {
     return null
@@ -96,11 +101,20 @@ export async function tokensOhlcvSeries(assetId, interval, durationSeconds) {
       })
       .filter((point) => Number.isFinite(point.timestamp) && typeof point.close === "number" && Number.isFinite(point.close))
     if (!series.length) return null
-    ohlcvCache.set(key, { value: series, expiresAt: Date.now() + OHLCV_TTL_MS })
+    ohlcvCache.set(key, { value: series, expiresAt: Date.now() + ohlcvTtlMs(interval) })
     return series
   } catch {
     return null
   }
+}
+
+export async function tokensBestOhlcvSeries(assetId, config) {
+  const intervals = [config.interval, ...(config.fallbackIntervals ?? [])]
+  for (const interval of intervals) {
+    const points = await tokensOhlcvSeries(assetId, interval, config.durationSeconds)
+    if (points?.length) return { points, interval }
+  }
+  return { points: null, interval: config.interval }
 }
 
 export async function tokensAssetStats(assetId) {

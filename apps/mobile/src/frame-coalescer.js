@@ -21,3 +21,16 @@ export function createFrameCoalescer(scheduleFrame, cancelFrame, onFrame) {
 
   return { enqueue, cancel }
 }
+
+export function createChartScrubController(scheduleFrame, cancelFrame, onPointerMove, onReadoutFrame) {
+  const readoutCoalescer = createFrameCoalescer(scheduleFrame, cancelFrame, onReadoutFrame)
+
+  function enqueue(value) {
+    // The marker is direct manipulation: it must track every native move event
+    // without waiting for React reconciliation or the next animation frame.
+    onPointerMove(value)
+    readoutCoalescer.enqueue(value)
+  }
+
+  return { enqueue, cancel: readoutCoalescer.cancel }
+}

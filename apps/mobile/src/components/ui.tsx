@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
-import { Image, StyleSheet, Text as NativeText, View } from "react-native"
+import { Animated, Image, PanResponder, StyleSheet, Text as NativeText, View } from "react-native"
 import type { TextProps } from "react-native"
 import Svg, { Line, Path } from "react-native-svg"
-import { chartSelectionFromPageX, interpolateChartY } from "../chart-gesture"
+import { chartSelectionFromLocalX, interpolateChartY } from "../chart-gesture"
 import type { ChartSelection } from "../chart-gesture"
-import { createFrameCoalescer } from "../frame-coalescer"
+import { createChartScrubController } from "../frame-coalescer"
 import type { FrameCoalescer } from "../frame-coalescer"
 import { colors } from "../theme"
 import type { ChartPoint, Stock } from "../types"
@@ -72,6 +72,7 @@ function downsample<T>(points: T[], limit = MAX_CHART_POINTS) {
 }
 
 type ChartCoord = { x: number; y: number }
+type ChartPointerUpdate = { selection: ChartSelection; y: number }
 
 const ChartSeries = memo(function ChartSeries({ coords, color, plotHeight, width }: { coords: ChartCoord[]; color: string; plotHeight: number; width: number }) {
   const path = coords.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")
@@ -87,72 +88,94 @@ const ChartSeries = memo(function ChartSeries({ coords, color, plotHeight, width
 
 export function LineChart({ points, positive, height = 186 }: { points: ChartPoint[]; positive: boolean; height?: number }) {
   const [width, setWidth] = useState(0)
-  const sampledPoints = useMemo(() => downsample(points.filter((point) => Number.isFinite(point.close) && Number.isFinite(point.timestamp))), [points])
-  const lastPointIndex = Math.max(0, sampledPoints.length - 1)
+  const validPoints = useMemo(() => points.filter((point) => Number.isFinite(point.close) && Number.isFinite(point.timestamp)), [points])
+  const seriesPoints = useMemo(() => downsample(validPoints), [validPoints])
+  const lastPointIndex = Math.max(0, validPoints.length - 1)
   const [selection, setSelection] = useState<ChartSelection>({ index: lastPointIndex, position: lastPointIndex, x: 0 })
   const selectionRef = useRef<ChartSelection>({ index: lastPointIndex, position: lastPointIndex, x: 0 })
-  const coalescerRef = useRef<FrameCoalescer<ChartSelection> | null>(null)
-  const chartRef = useRef<View | null>(null)
-  const chartLeftRef = useRef(0)
+  const scrubberRef = useRef<FrameCoalescer<ChartPointerUpdate> | null>(null)
+  const pointerPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current
+  const gestureStartXRef = useRef(0)
+  const scrubLocalXRef = useRef<(localX: number) => void>(() => {})
   const color = positive ? colors.greenDeep : colors.red
   const plotHeight = height - 38
   const pad = 8
   const { min, span } = useMemo(() => {
-    const values = sampledPoints.map((point) => point.close)
+    const values = validPoints.map((point) => point.close)
     const minValue = values.length ? Math.min(...values) : 0
     const maxValue = values.length ? Math.max(...values) : 1
     return { min: minValue, span: maxValue - minValue || 1 }
-  }, [sampledPoints])
+  }, [validPoints])
   const coords = useMemo(() => {
-    const step = sampledPoints.length > 1 ? (width - pad * 2) / (sampledPoints.length - 1) : 0
-    return sampledPoints.map((point, index) => ({
+    const step = validPoints.length > 1 ? (width - pad * 2) / (validPoints.length - 1) : 0
+    return validPoints.map((point, index) => ({
       x: pad + index * step,
       y: plotHeight - pad - ((point.close - min) / span) * (plotHeight - pad * 2),
     }))
-  }, [min, pad, plotHeight, sampledPoints, span, width])
+  }, [min, pad, plotHeight, span, validPoints, width])
+  const seriesCoords = useMemo(() => {
+    const step = seriesPoints.length > 1 ? (width - pad * 2) / (seriesPoints.length - 1) : 0
+    return seriesPoints.map((point, index) => ({
+      x: pad + index * step,
+      y: plotHeight - pad - ((point.close - min) / span) * (plotHeight - pad * 2),
+    }))
+  }, [min, pad, plotHeight, seriesPoints, span, width])
   const activeIndex = Math.min(selection.index, lastPointIndex)
-  const selected = sampledPoints[activeIndex]
-  const selectedCoord = coords[activeIndex]
-  const pointerCoord = coords.length ? { x: selection.x || selectedCoord?.x || pad, y: interpolateChartY(coords, selection.position) } : undefined
+  const selected = validPoints[activeIndex]
   const timeFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), [])
   const selectedTime = selected ? timeFormatter.format(new Date(selected.timestamp)) : ""
 
-  if (!coalescerRef.current) {
-    coalescerRef.current = createFrameCoalescer<ChartSelection>(requestAnimationFrame, cancelAnimationFrame, (nextSelection) => {
+  if (!scrubberRef.current) {
+    scrubberRef.current = createChartScrubController<ChartPointerUpdate>(requestAnimationFrame, cancelAnimationFrame, (update) => {
+      pointerPosition.setValue({ x: update.selection.x, y: update.y })
+    }, (update) => {
+      const nextSelection = update.selection
       const current = selectionRef.current
-      if (nextSelection.index === current.index && Math.abs(nextSelection.x - current.x) < 0.25) return
+      if (nextSelection.index === current.index) return
       selectionRef.current = nextSelection
       setSelection(nextSelection)
     })
   }
 
+  scrubLocalXRef.current = (localX) => {
+    if (width <= pad * 2 || validPoints.length < 2) return
+    const nextSelection = chartSelectionFromLocalX(localX, width, pad, validPoints.length)
+    scrubberRef.current?.enqueue({ selection: nextSelection, y: interpolateChartY(coords, nextSelection.position) })
+  }
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderGrant: (event) => {
+      gestureStartXRef.current = event.nativeEvent.locationX
+      scrubLocalXRef.current(gestureStartXRef.current)
+    },
+    onPanResponderMove: (_event, gestureState) => {
+      scrubLocalXRef.current(gestureStartXRef.current + gestureState.dx)
+    },
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+  }), [])
+
   useEffect(() => {
     const lastCoord = coords[lastPointIndex]
     const nextSelection = { index: lastPointIndex, position: lastPointIndex, x: lastCoord?.x ?? Math.max(pad, width - pad) }
     selectionRef.current = nextSelection
-    coalescerRef.current?.cancel()
+    scrubberRef.current?.cancel()
+    pointerPosition.setValue({ x: nextSelection.x, y: lastCoord?.y ?? plotHeight / 2 })
     setSelection(nextSelection)
-  }, [coords, lastPointIndex, pad, width])
+  }, [coords, lastPointIndex, pad, plotHeight, pointerPosition, width])
 
-  useEffect(() => () => coalescerRef.current?.cancel(), [])
-
-  function enqueuePageX(pageX: number) {
-    if (width <= pad * 2 || sampledPoints.length < 2) return
-    coalescerRef.current?.enqueue(chartSelectionFromPageX(pageX, chartLeftRef.current, width, pad, sampledPoints.length))
-  }
-
-  function beginScrub(pageX: number) {
-    chartRef.current?.measureInWindow((left) => {
-      chartLeftRef.current = left
-      enqueuePageX(pageX)
-    })
-  }
+  useEffect(() => () => scrubberRef.current?.cancel(), [])
 
   function adjustSelection(direction: -1 | 1) {
-    const nextIndex = Math.max(0, Math.min(sampledPoints.length - 1, selectionRef.current.index + direction))
+    const nextIndex = Math.max(0, Math.min(validPoints.length - 1, selectionRef.current.index + direction))
     const nextSelection = { index: nextIndex, position: nextIndex, x: coords[nextIndex]?.x ?? selectionRef.current.x }
     selectionRef.current = nextSelection
-    coalescerRef.current?.cancel()
+    scrubberRef.current?.cancel()
+    pointerPosition.setValue({ x: nextSelection.x, y: coords[nextIndex]?.y ?? plotHeight / 2 })
     setSelection(nextSelection)
   }
 
@@ -163,17 +186,9 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
         <AppText style={styles.chartTimestamp}>{selectedTime}</AppText>
       </View>
       <View
-        ref={chartRef}
         style={{ height: plotHeight, width: "100%" }}
-        onLayout={(event) => {
-          setWidth(event.nativeEvent.layout.width)
-          chartRef.current?.measureInWindow((left) => { chartLeftRef.current = left })
-        }}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={(event) => beginScrub(event.nativeEvent.pageX)}
-        onResponderMove={(event) => enqueuePageX(event.nativeEvent.pageX)}
-        onResponderTerminationRequest={() => false}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        {...panResponder.panHandlers}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Price chart"
@@ -181,11 +196,11 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
         accessibilityActions={[{ name: "decrement", label: "Previous price point" }, { name: "increment", label: "Next price point" }]}
         onAccessibilityAction={(event) => adjustSelection(event.nativeEvent.actionName === "decrement" ? -1 : 1)}
       >
-        {width > 0 && <ChartSeries coords={coords} color={color} plotHeight={plotHeight} width={width} />}
-        {width > 0 && pointerCoord && <>
-          <View pointerEvents="none" style={[styles.chartCrosshair, { left: pointerCoord.x }]} />
-          <View pointerEvents="none" style={[styles.chartPointHalo, { left: pointerCoord.x - 7, top: pointerCoord.y - 7, borderColor: color }]} />
-          <View pointerEvents="none" style={[styles.chartPoint, { left: pointerCoord.x - 3.5, top: pointerCoord.y - 3.5, backgroundColor: color }]} />
+        {width > 0 && <ChartSeries coords={seriesCoords} color={color} plotHeight={plotHeight} width={width} />}
+        {width > 0 && coords.length > 0 && <>
+          <Animated.View pointerEvents="none" style={[styles.chartCrosshair, { transform: [{ translateX: pointerPosition.x }] }]} />
+          <Animated.View pointerEvents="none" style={[styles.chartPointHalo, { borderColor: color, transform: pointerPosition.getTranslateTransform() }]} />
+          <Animated.View pointerEvents="none" style={[styles.chartPoint, { backgroundColor: color, transform: pointerPosition.getTranslateTransform() }]} />
         </>}
       </View>
     </View>
@@ -203,6 +218,6 @@ const styles = StyleSheet.create({
   chartTimestamp: { color: colors.muted, fontSize: 10, fontWeight: "500" },
   chartVector: { position: "absolute", left: 0, top: 0 },
   chartCrosshair: { position: "absolute", top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.muted, opacity: 0.42 },
-  chartPointHalo: { position: "absolute", width: 14, height: 14, borderRadius: 7, borderWidth: 2, backgroundColor: colors.surface, opacity: 0.9 },
-  chartPoint: { position: "absolute", width: 7, height: 7, borderRadius: 3.5 },
+  chartPointHalo: { position: "absolute", left: -7, top: -7, width: 14, height: 14, borderRadius: 7, borderWidth: 2, backgroundColor: colors.surface, opacity: 0.9 },
+  chartPoint: { position: "absolute", left: -3.5, top: -3.5, width: 7, height: 7, borderRadius: 3.5 },
 })

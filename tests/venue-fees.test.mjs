@@ -55,14 +55,15 @@ function raydiumStub(url, init) {
   return jsonOk({ data: [{ transaction: "c29tZS10eA==" }] })
 }
 
-test("jupiter quote includes feeBps and feeReceiver when the fee wallet is configured", async () => {
+test("jupiter quote includes the 15 bps fee, receiver, and required USDC fee mint", async () => {
   await withEnv("KOVE_FEE_RECEIVER", FEE_WALLET, async () => {
     await withEnv("JUPITER_API_KEY", "key", async () => {
       capturedUrl = ""
       const stub = jupiterQuoteStub()
       await withFetch(stub, () => jupiterVenue.quote(stock, variant, "500000000"))
-      assert.ok(capturedUrl.includes("feeBps=10"), `expected feeBps=10 in ${capturedUrl}`)
+      assert.ok(capturedUrl.includes("feeBps=15"), `expected feeBps=15 in ${capturedUrl}`)
       assert.ok(capturedUrl.includes(`feeReceiver=${FEE_WALLET}`), `expected feeReceiver in ${capturedUrl}`)
+      assert.ok(capturedUrl.includes(`feeMint=${USDC}`), `expected feeMint in ${capturedUrl}`)
     })
   })
 })
@@ -84,7 +85,7 @@ test("orca quote includes feeBps and feeReceiver when configured", async () => {
       capturedUrl = ""
       const stub = jupiterQuoteStub()
       await withFetch(stub, () => orcaVenue.quote(stock, variant, "500000000"))
-      assert.ok(capturedUrl.includes("feeBps=10"), `expected feeBps=10 in ${capturedUrl}`)
+      assert.ok(capturedUrl.includes("feeBps=15"), `expected feeBps=15 in ${capturedUrl}`)
       assert.ok(capturedUrl.includes(`feeReceiver=${FEE_WALLET}`), `expected feeReceiver in ${capturedUrl}`)
     })
   })
@@ -109,6 +110,6 @@ test("raydium buildOrder omits referrerWallet when no fee wallet is configured",
 test("normalizeCandidate carries the central fee bps and estimated fee", async () => {
   const base = { stock, variant, venue: "test", venueLabel: "Test", routeLabel: "Test", adapterKind: "direct", inputAmountRaw: "500000000", outputAmountRaw: "2000000000", minOutputRaw: "1990000000", priceImpactBps: 10, expiresAt: new Date(Date.now() + 10_000).toISOString() }
   const candidate = normalizeCandidate(base)
-  assert.equal(candidate.feeBps, 10)
-  assert.equal(candidate.estimatedKoveFeeUsd, 0.5) // 0.1% of $500
+  assert.equal(candidate.feeBps, 15)
+  assert.equal(candidate.estimatedKoveFeeUsd, 0.75) // 0.15% of $500
 })

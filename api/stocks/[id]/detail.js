@@ -13,7 +13,7 @@ export default async function handler(request, response) {
     return response.status(405).json({ error: "Method not allowed" })
   }
 
-  const assetId = String(request.query?.assetId ?? "").trim()
+  const assetId = String(request.query?.id ?? request.query?.assetId ?? "").trim()
   if (!assetId) return response.status(400).json({ error: "Missing asset id" })
 
   const cachedDetail = detailCache.get(assetId)
@@ -36,11 +36,10 @@ export default async function handler(request, response) {
     return response.status(503).json({ error: "Live market data is temporarily unavailable" })
   }
 
-  const history = {}
-  for (const range of Object.keys(RANGES)) {
-    const { interval, range: tokensRange } = RANGES[range]
-    history[range] = (await tokensOhlcvSeries(assetId, interval, tokensRange)) ?? []
-  }
+  const history = Object.fromEntries(await Promise.all(Object.entries(RANGES).map(async ([range, config]) => {
+    const points = await tokensOhlcvSeries(assetId, config.interval, config.durationSeconds)
+    return [range, points ?? []]
+  })))
 
   const detail = {
     source: "live",

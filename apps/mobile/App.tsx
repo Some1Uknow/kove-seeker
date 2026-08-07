@@ -340,9 +340,7 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
               accessibilityRole="button"
               accessibilityLabel={`Open ${stock.name}, ${stock.ticker}`}
             >
-              <View style={styles.searchMark}>
-                <Text style={styles.searchMarkText}>{stock.ticker.slice(0, 2)}</Text>
-              </View>
+              <StockMark stock={stock} size={42} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.stockTicker}>{stock.ticker}</Text>
                 <Text style={styles.stockName}>
@@ -761,8 +759,6 @@ const styles = StyleSheet.create({
   searchResults: { paddingHorizontal: 16, paddingBottom: 40 },
   resultsLabel: { color: colors.muted, fontSize: 10, fontWeight: "700", letterSpacing: 1.1, marginTop: 8, marginBottom: 6 },
   searchResult: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },
-  searchMark: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
-  searchMarkText: { color: colors.text, fontSize: 12, fontWeight: "700" },
   chevron: { color: colors.muted, fontSize: 18 },
   buyPage: { flex: 1, backgroundColor: colors.background },
   buyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },

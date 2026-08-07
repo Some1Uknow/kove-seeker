@@ -64,6 +64,15 @@ test("catalog reports live reason when the tokens API succeeds", async () => {
           name: "Apple",
           stats: { price: 214.38, priceChange24hPercent: 1.24 },
           sparkline: [1, 2, 3],
+          imageUrl: null,
+          primaryVariant: {
+            variantId: "v1",
+            symbol: "AAPLx",
+            mint: "MintXxx",
+            issuer: "xstocks",
+            tokenProgram: "token-2022",
+            market: { decimals: 8, logoURI: "https://api.tokens.xyz/logos/apple-token.png" },
+          },
           variants: [
             {
               variantId: "v1",
@@ -88,6 +97,7 @@ test("catalog reports live reason when the tokens API succeeds", async () => {
     assert.ok(result.stocks.some((s) => s.assetId === "apple"), "live asset present")
     assert.ok(result.stocks.some((s) => s.assetId === "coin"), "override asset merged into live mode")
     assert.equal(result.stocks.find((s) => s.assetId === "apple").ticker, "AAPL")
+    assert.equal(result.stocks.find((s) => s.assetId === "apple").logoUrl, "https://api.tokens.xyz/logos/apple-token.png")
   } finally {
     if (previous !== undefined) process.env.TOKENS_API_KEY = previous
   }

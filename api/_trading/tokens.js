@@ -4,14 +4,15 @@
 
 export const BASE_URL = "https://api.tokens.xyz/v1"
 
-// Mobile ChartRange -> Tokens.xyz interval/range. Intervals: 1m|5m|15m|1H|4H|1D|1W.
+// Mobile ChartRange -> Tokens.xyz interval and Unix time window.
+// Intervals: 1m|5m|15m|1H|4H|1D|1W.
 // Token history is young; empty candle sets are handled as an unavailable range.
 export const RANGES = {
-  "1D": { interval: "1D", range: "1d" },
-  "1W": { interval: "1D", range: "1w" },
-  "1M": { interval: "1D", range: "1mo" },
-  "1Y": { interval: "1D", range: "1y" },
-  "5Y": { interval: "1W", range: "5y" },
+  "1D": { interval: "1H", durationSeconds: 24 * 60 * 60 },
+  "1W": { interval: "1H", durationSeconds: 7 * 24 * 60 * 60 },
+  "1M": { interval: "4H", durationSeconds: 30 * 24 * 60 * 60 },
+  "1Y": { interval: "1D", durationSeconds: 365 * 24 * 60 * 60 },
+  "5Y": { interval: "1W", durationSeconds: 5 * 365 * 24 * 60 * 60 },
 }
 
 const STATS_TTL_MS = 300_000
@@ -19,7 +20,7 @@ const OHLCV_TTL_MS = 120_000
 const TIMEOUT_MS = 8_000
 
 const statsCache = new Map() // assetId -> { value, expiresAt }
-const ohlcvCache = new Map() // `${assetId}:${range}` -> { value, expiresAt }
+const ohlcvCache = new Map() // `${assetId}:${interval}:${durationSeconds}:${shape}` -> { value, expiresAt }
 
 function cached(map, key) {
   const entry = map.get(key)
@@ -45,12 +46,19 @@ async function fetchWithTimeout(url) {
   }
 }
 
-export async function tokensOhlcv(assetId, interval, range) {
-  const key = `${assetId}:${range}`
+function ohlcvUrl(assetId, interval, durationSeconds) {
+  const to = Math.floor(Date.now() / 1_000)
+  const from = to - durationSeconds
+  const params = new URLSearchParams({ interval, from: String(from), to: String(to) })
+  return `${BASE_URL}/assets/${encodeURIComponent(assetId)}/ohlcv?${params}`
+}
+
+export async function tokensOhlcv(assetId, interval, durationSeconds) {
+  const key = `${assetId}:${interval}:${durationSeconds}:closes`
   const hit = cached(ohlcvCache, key)
   if (hit) return hit
   try {
-    const url = `${BASE_URL}/assets/${encodeURIComponent(assetId)}/ohlcv?interval=${interval}&range=${encodeURIComponent(range)}`
+    const url = ohlcvUrl(assetId, interval, durationSeconds)
     const response = await fetchWithTimeout(url)
     if (!response?.ok) return null
     const payload = await response.json()
@@ -68,12 +76,12 @@ export async function tokensOhlcv(assetId, interval, range) {
 }
 
 // Same source as tokensOhlcv, but preserves candle timestamps for honest charts.
-export async function tokensOhlcvSeries(assetId, interval, range) {
-  const key = `${assetId}:${range}`
+export async function tokensOhlcvSeries(assetId, interval, durationSeconds) {
+  const key = `${assetId}:${interval}:${durationSeconds}:series`
   const hit = cached(ohlcvCache, key)
-  if (Array.isArray(hit) && hit.length && typeof hit[0] === "object") return hit
+  if (hit) return hit
   try {
-    const url = `${BASE_URL}/assets/${encodeURIComponent(assetId)}/ohlcv?interval=${interval}&range=${encodeURIComponent(range)}`
+    const url = ohlcvUrl(assetId, interval, durationSeconds)
     const response = await fetchWithTimeout(url)
     if (!response?.ok) return null
     const payload = await response.json()
@@ -87,7 +95,9 @@ export async function tokensOhlcvSeries(assetId, interval, range) {
         return { timestamp: parsedTime < 10_000_000_000 ? parsedTime * 1_000 : parsedTime, close }
       })
       .filter((point) => Number.isFinite(point.timestamp) && typeof point.close === "number" && Number.isFinite(point.close))
-    return series.length ? series : null
+    if (!series.length) return null
+    ohlcvCache.set(key, { value: series, expiresAt: Date.now() + OHLCV_TTL_MS })
+    return series
   } catch {
     return null
   }

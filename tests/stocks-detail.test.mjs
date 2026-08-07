@@ -43,7 +43,7 @@ function ohlcvJson(closes) {
   }
 }
 
-function stubFetch({ statsOk = true, failRange = null } = {}) {
+function stubFetch({ statsOk = true, failDuration = null } = {}) {
   globalThis.fetch = async (url) => {
     const href = String(url)
     if (href.includes("/variants")) {
@@ -52,8 +52,9 @@ function stubFetch({ statsOk = true, failRange = null } = {}) {
         : { ok: false, status: 401, headers: { get: () => null }, json: async () => ({}), text: async () => "" }
     }
     if (href.includes("/ohlcv")) {
-      const range = new URL(href).searchParams.get("range")
-      if (failRange === range) throw new Error("range failed")
+      const requested = new URL(href)
+      const duration = Number(requested.searchParams.get("to")) - Number(requested.searchParams.get("from"))
+      if (failDuration === duration) throw new Error("range failed")
       return { ok: true, status: 200, headers: { get: () => null }, json: async () => ohlcvJson([100, 101, 102, 103]), text: async () => "" }
     }
     throw new Error(`unexpected fetch: ${href}`)
@@ -62,7 +63,8 @@ function stubFetch({ statsOk = true, failRange = null } = {}) {
 
 test("detail serves live token stats + five history ranges from Tokens.xyz", async () => {
   stubFetch()
-  const result = await invoke(detailHandler, { method: "GET", query: { assetId: "apple" } })
+  // Vercel names the dynamic route parameter after the file: [id].
+  const result = await invoke(detailHandler, { method: "GET", query: { id: "apple" } })
   assert.equal(result.status, 200)
   assert.equal(result.body.detail.source, "live")
   assert.equal(result.body.detail.financials.marketCapUsd, 10776623.45)
@@ -74,6 +76,28 @@ test("detail serves live token stats + five history ranges from Tokens.xyz", asy
   assert.match(result.headers["Cache-Control"], /s-maxage=60/)
 })
 
+test("detail fetches independent chart ranges concurrently", async () => {
+  let activeHistoryRequests = 0
+  let maxConcurrentHistoryRequests = 0
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes("/variants")) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => variantsJson(), text: async () => "" }
+    }
+    if (href.includes("/ohlcv")) {
+      activeHistoryRequests += 1
+      maxConcurrentHistoryRequests = Math.max(maxConcurrentHistoryRequests, activeHistoryRequests)
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      activeHistoryRequests -= 1
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ohlcvJson([100, 101]), text: async () => "" }
+    }
+    throw new Error(`unexpected fetch: ${href}`)
+  }
+  const result = await invoke(detailHandler, { method: "GET", query: { id: "apple" } })
+  assert.equal(result.status, 200)
+  assert.equal(maxConcurrentHistoryRequests, 5)
+})
+
 test("detail fails closed with 503 when Tokens.xyz stats fail", async () => {
   stubFetch({ statsOk: false })
   const result = await invoke(detailHandler, { method: "GET", query: { assetId: "apple" } })
@@ -83,7 +107,7 @@ test("detail fails closed with 503 when Tokens.xyz stats fail", async () => {
 })
 
 test("detail keeps live stats but empties a failed history range", async () => {
-  stubFetch({ failRange: "1y" })
+  stubFetch({ failDuration: 365 * 24 * 60 * 60 })
   const result = await invoke(detailHandler, { method: "GET", query: { assetId: "apple" } })
   assert.equal(result.status, 200)
   assert.equal(result.body.detail.source, "live")

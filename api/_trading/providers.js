@@ -6,6 +6,8 @@ export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 
 const multiplierCache = globalThis.__koveMultiplierCache ?? new Map()
 globalThis.__koveMultiplierCache = multiplierCache
+const pendingMultipliers = globalThis.__kovePendingMultipliers ?? new Map()
+globalThis.__kovePendingMultipliers = pendingMultipliers
 
 async function fetchJson(url, init = {}, timeoutMs = 4_000) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
@@ -18,17 +20,28 @@ async function resolveVariantMultiplier(variant) {
   if (variant.tokenProgram !== "token-2022") return variant
   const cached = multiplierCache.get(variant.mint)
   if (cached?.expiresAt > Date.now()) return { ...variant, ...cached.value }
-  if (!process.env.SOLANA_RPC_URL) throw new Error(`SOLANA_RPC_URL is required to verify ${variant.symbol}'s scaled UI multiplier`)
-  const body = await fetchJson(process.env.SOLANA_RPC_URL, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "getTokenSupply", params: [variant.mint, { commitment: "confirmed" }] }),
-  })
-  if (body.error || !body.result?.value) throw new Error(body.error?.message ?? `Could not read ${variant.symbol}'s token supply`)
-  const value = body.result.value
-  if (!value.uiAmountString) throw new Error(`${variant.symbol} did not return a scaled UI amount`)
-  const resolved = { decimals: Number(value.decimals), multiplier: deriveMultiplier(value.amount, value.decimals, value.uiAmountString) }
-  multiplierCache.set(variant.mint, { value: resolved, expiresAt: Date.now() + 30_000 })
-  return { ...variant, ...resolved }
+  let pending = pendingMultipliers.get(variant.mint)
+  if (!pending) {
+    pending = (async () => {
+      if (!process.env.SOLANA_RPC_URL) throw new Error(`SOLANA_RPC_URL is required to verify ${variant.symbol}'s scaled UI multiplier`)
+      const body = await fetchJson(process.env.SOLANA_RPC_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "getTokenSupply", params: [variant.mint, { commitment: "confirmed" }] }),
+      })
+      if (body.error || !body.result?.value) throw new Error(body.error?.message ?? `Could not read ${variant.symbol}'s token supply`)
+      const value = body.result.value
+      if (!value.uiAmountString) throw new Error(`${variant.symbol} did not return a scaled UI amount`)
+      const resolved = { decimals: Number(value.decimals), multiplier: deriveMultiplier(value.amount, value.decimals, value.uiAmountString) }
+      multiplierCache.set(variant.mint, { value: resolved, expiresAt: Date.now() + 30_000 })
+      return resolved
+    })()
+    pendingMultipliers.set(variant.mint, pending)
+  }
+  try {
+    return { ...variant, ...await pending }
+  } finally {
+    if (pendingMultipliers.get(variant.mint) === pending) pendingMultipliers.delete(variant.mint)
+  }
 }
 
 export async function quoteSingle(stock, variant, venue, inputAmountRaw) {

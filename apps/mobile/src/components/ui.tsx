@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useMemo, useState } from "react"
 import { Image, StyleSheet, Text, View } from "react-native"
 import { colors, radius } from "../theme"
 import type { Stock } from "../types"
@@ -18,18 +18,18 @@ export function compactNumber(value: number) {
   return String(Math.round(value))
 }
 
-export function StockMark({ stock, size = 44 }: { stock: Stock; size?: number }) {
+export const StockMark = memo(function StockMark({ stock, size = 44 }: { stock: Stock; size?: number }) {
   const [logoFailed, setLogoFailed] = useState(false)
   useEffect(() => setLogoFailed(false), [stock.logoUrl])
-  if (stock.logoUrl && /^https:\/\//.test(stock.logoUrl) && !logoFailed) return <Image source={{ uri: stock.logoUrl }} onError={() => setLogoFailed(true)} style={{ width: size, height: size, borderRadius: size / 3 }} accessibilityLabel={`${stock.name} logo`} />
+  if (stock.logoUrl && /^https:\/\//.test(stock.logoUrl) && !logoFailed) return <Image source={{ uri: stock.logoUrl }} onError={() => setLogoFailed(true)} resizeMode="contain" fadeDuration={0} style={[styles.logoImage, { width: size, height: size, borderRadius: size / 3 }]} accessibilityLabel={`${stock.name} logo`} />
   return (
     <View style={[styles.mark, { width: size, height: size, borderRadius: size / 3 }]}>
       <Text style={[styles.markText, { fontSize: Math.max(11, size * 0.28) }]}>{stock.ticker.slice(0, 2)}</Text>
     </View>
   )
-}
+})
 
-export function Sparkline({ points, positive }: { points: number[]; positive: boolean }) {
+export const Sparkline = memo(function Sparkline({ points, positive }: { points: number[]; positive: boolean }) {
   const min = Math.min(...points)
   const range = Math.max(...points) - min || 1
   return (
@@ -42,17 +42,25 @@ export function Sparkline({ points, positive }: { points: number[]; positive: bo
       ))}
     </View>
   )
+})
+
+const MAX_CHART_POINTS = 64
+
+function downsample(points: number[], limit = MAX_CHART_POINTS) {
+  if (points.length <= limit) return points
+  return Array.from({ length: limit }, (_, index) => points[Math.round(index * (points.length - 1) / (limit - 1))]!)
 }
 
 export function LineChart({ points, positive, height = 150 }: { points: number[]; positive: boolean; height?: number }) {
   const [width, setWidth] = useState(0)
+  const sampledPoints = useMemo(() => downsample(points), [points])
   const color = positive ? colors.greenDeep : colors.red
   const pad = 6
-  const min = Math.min(...points)
-  const max = Math.max(...points)
+  const min = Math.min(...sampledPoints)
+  const max = Math.max(...sampledPoints)
   const span = max - min || 1
-  const step = points.length > 1 ? (width - pad * 2) / (points.length - 1) : 0
-  const coords = points.map((point, index) => ({
+  const step = sampledPoints.length > 1 ? (width - pad * 2) / (sampledPoints.length - 1) : 0
+  const coords = sampledPoints.map((point, index) => ({
     x: pad + index * step,
     y: height - pad - ((point - min) / span) * (height - pad * 2),
   }))
@@ -114,6 +122,7 @@ export function LogoMark({ size = 34 }: { size?: number }) {
 
 const styles = StyleSheet.create({
   mark: { backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
+  logoImage: { backgroundColor: colors.surface },
   markText: { color: colors.text, fontWeight: "700" },
   sparkline: { width: 43, height: 30, flexDirection: "row", alignItems: "flex-end", gap: 1 },
   sparkBar: { width: 2, borderRadius: 2, opacity: 0.72 },

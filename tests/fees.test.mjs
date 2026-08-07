@@ -15,9 +15,9 @@ function withEnv(key, value, fn) {
   }
 }
 
-test("fee defaults to 10 bps (0.1%) when unconfigured", () => {
+test("fee defaults to 15 bps (0.15%) when unconfigured", () => {
   withEnv("KOVE_FEE_BPS", undefined, () => {
-    assert.equal(getFeeBps(), 10)
+    assert.equal(getFeeBps(), 15)
   })
 })
 
@@ -46,6 +46,7 @@ test("fee receiver reads from KOVE_FEE_RECEIVER and defaults to null", () => {
 })
 
 test("feeBpsToPercent formats basis points for display", () => {
+  assert.equal(feeBpsToPercent(15), "0.15%")
   assert.equal(feeBpsToPercent(10), "0.10%")
   assert.equal(feeBpsToPercent(25), "0.25%")
   assert.equal(feeBpsToPercent(50), "0.50%")

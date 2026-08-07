@@ -42,7 +42,8 @@ function ohlcvJson(closes) {
 
 test("RANGES covers every mobile ChartRange with valid Tokens.xyz intervals", () => {
   assert.deepEqual(Object.keys(RANGES).sort(), ["1D", "1M", "1W", "1Y", "5Y"].sort())
-  assert.equal(RANGES["1D"].interval, "1D")
+  assert.equal(RANGES["1D"].interval, "1H")
+  assert.equal(RANGES["1D"].durationSeconds, 24 * 60 * 60)
   assert.equal(RANGES["5Y"].interval, "1W")
 })
 
@@ -76,12 +77,14 @@ test("tokensOhlcv extracts closes from candles and nulls empty sets", async () =
     urls.push(String(url))
     return jsonResponse(ohlcvJson([341.03, 313.59, 307.88]))
   }
-  const closes = await tokensOhlcv("apple", "1D", "1mo")
+  const closes = await tokensOhlcv("apple", "4H", 30 * 24 * 60 * 60)
   assert.deepEqual(closes, [341.03, 313.59, 307.88])
-  assert.ok(urls[0].includes("/assets/apple/ohlcv?interval=1D&range=1mo"))
+  const requested = new URL(urls[0])
+  assert.equal(requested.searchParams.get("interval"), "4H")
+  assert.equal(Number(requested.searchParams.get("to")) - Number(requested.searchParams.get("from")), 30 * 24 * 60 * 60)
 
   globalThis.fetch = async () => jsonResponse({ assetId: "apple", candles: [] })
-  assert.equal(await tokensOhlcv("apple", "5m", "1d"), null)
+  assert.equal(await tokensOhlcv("apple", "1H", 24 * 60 * 60), null)
 })
 
 test("client caches within TTL so repeat calls make no new requests", async () => {
@@ -92,7 +95,7 @@ test("client caches within TTL so repeat calls make no new requests", async () =
   }
   await tokensAssetStats("apple")
   await tokensAssetStats("apple")
-  await tokensOhlcv("apple", "1D", "1mo")
-  await tokensOhlcv("apple", "1D", "1mo")
+  await tokensOhlcv("apple", "4H", 30 * 24 * 60 * 60)
+  await tokensOhlcv("apple", "4H", 30 * 24 * 60 * 60)
   assert.equal(fetchCount, 2) // one variants + one ohlcv, second calls cached
 })

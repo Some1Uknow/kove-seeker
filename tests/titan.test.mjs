@@ -88,3 +88,39 @@ test("live quoteStock excludes Titan until it can build a signable order", async
     if (previousMode !== undefined) process.env.TOKENS_API_KEY = previousMode
   }
 })
+
+test("live quoteStock resolves a token-2022 multiplier once per variant before venue fan-out", async () => {
+  const previousRpc = process.env.SOLANA_RPC_URL
+  const previousJupiter = process.env.JUPITER_API_KEY
+  process.env.SOLANA_RPC_URL = "https://rpc.test"
+  delete process.env.JUPITER_API_KEY
+  const originalFetch = globalThis.fetch
+  let rpcCalls = 0
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href === "https://rpc.test") {
+      rpcCalls += 1
+      return jsonResponse(true, { result: { value: { amount: "100000000", decimals: 8, uiAmountString: "1" } } })
+    }
+    if (href.includes("transaction-v1.raydium.io")) return jsonResponse(true, { success: true, data: { outputAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0" } })
+    if (href.includes("api.jup.ag")) return jsonResponse(true, { outAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0" })
+    throw new Error(`unexpected fetch: ${href}`)
+  }
+  try {
+    const stock = {
+      assetId: "dedupe-test", ticker: "TEST", name: "Test", price: 100, change24h: 0,
+      sparkline: [], variants: [
+        { id: "dedupe:v1", issuer: "xstocks", issuerLabel: "xStocks", symbol: "TESTx", mint: "UniqueMultiplierMint", decimals: 8, multiplier: "1", tokenProgram: "token-2022" },
+      ],
+    }
+    const result = await quoteStock(stock, "100", "live")
+    assert.ok(result.candidates.length > 0)
+    assert.equal(rpcCalls, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (previousRpc === undefined) delete process.env.SOLANA_RPC_URL
+    else process.env.SOLANA_RPC_URL = previousRpc
+    if (previousJupiter === undefined) delete process.env.JUPITER_API_KEY
+    else process.env.JUPITER_API_KEY = previousJupiter
+  }
+})

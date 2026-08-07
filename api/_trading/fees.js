@@ -3,13 +3,13 @@
 // The fee is charged on every swap. Change KOVE_FEE_BPS (or the default below)
 // in ONE place and every venue quote, order, and display updates with it.
 //
-//   KOVE_FEE_BPS        — platform fee in basis points (default 10 = 0.1%)
+//   KOVE_FEE_BPS        — platform fee in basis points (default 15 = 0.15%)
 //   KOVE_FEE_RECEIVER   — Solana wallet that receives the fee. Required for
 //                         venues that support protocol-level fees (Jupiter,
 //                         Orca, Titan). When unset, fee params are omitted so
 //                         development/DEMO flows keep working fee-free.
 
-export const DEFAULT_FEE_BPS = 10
+export const DEFAULT_FEE_BPS = 15
 
 export function getFeeBps() {
   const raw = process.env.KOVE_FEE_BPS

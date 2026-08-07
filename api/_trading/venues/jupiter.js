@@ -14,7 +14,7 @@ async function fetchJson(url, init = {}, timeoutMs = 4_000) {
 function feeParams() {
   const receiver = getFeeReceiver()
   if (!receiver) return {}
-  return { feeBps: String(getFeeBps()), feeReceiver: receiver }
+  return { feeBps: String(getFeeBps()), feeReceiver: receiver, feeMint: USDC_MINT }
 }
 
 export const jupiterVenue = {

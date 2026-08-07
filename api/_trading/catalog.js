@@ -39,7 +39,7 @@ function normalizeResponse(payload) {
     assetId: row.assetId,
     ticker: row.symbol ?? row.ticker ?? String(row.assetId).toUpperCase(),
     name: row.name ?? row.profile?.name ?? row.symbol ?? row.assetId,
-    logoUrl: row.imageUrl ?? row.logoUrl ?? null,
+    logoUrl: row.imageUrl ?? row.logoUrl ?? row.primaryVariant?.market?.logoURI ?? row.primaryVariant?.market?.logoUri ?? null,
     price: Number(row.stats?.price ?? row.canonicalMarket?.price ?? row.price ?? 0),
     change24h: Number(row.stats?.priceChange24hPercent ?? row.change24h ?? 0),
     // A missing sparkline is an unavailable data point, never a synthetic chart.

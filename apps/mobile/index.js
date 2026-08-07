@@ -1,10 +1,17 @@
-import { install } from "react-native-quick-crypto"
 import { Buffer } from "buffer"
+import { registerRootComponent } from "expo"
 
-install()
+const expoGoPreview = process.env.EXPO_PUBLIC_EXPO_GO === "true"
 global.Buffer = Buffer
 
-import { registerRootComponent } from "expo"
-import App from "./App"
+async function bootstrap() {
+  if (!expoGoPreview) {
+    const { install } = await import("react-native-quick-crypto")
+    install()
+  }
 
-registerRootComponent(App)
+  const { default: App } = await import("./App")
+  registerRootComponent(App)
+}
+
+void bootstrap()

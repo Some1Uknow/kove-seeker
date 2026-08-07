@@ -1,6 +1,9 @@
-import { memo, useEffect, useMemo, useState } from "react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { Image, StyleSheet, Text as NativeText, View } from "react-native"
 import type { TextProps } from "react-native"
+import Svg, { Line, Path } from "react-native-svg"
+import { createFrameCoalescer } from "../frame-coalescer"
+import type { FrameCoalescer } from "../frame-coalescer"
 import { colors } from "../theme"
 import type { ChartPoint, Stock } from "../types"
 
@@ -66,46 +69,83 @@ function downsample<T>(points: T[], limit = MAX_CHART_POINTS) {
   return Array.from({ length: limit }, (_, index) => points[Math.round(index * (points.length - 1) / (limit - 1))]!)
 }
 
-function chartTime(timestamp: number) {
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(timestamp))
-}
+type ChartCoord = { x: number; y: number }
+
+const ChartSeries = memo(function ChartSeries({ coords, color, plotHeight, width }: { coords: ChartCoord[]; color: string; plotHeight: number; width: number }) {
+  const path = coords.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")
+  return (
+    <Svg width={width} height={plotHeight} style={styles.chartVector}>
+      {[0.25, 0.5, 0.75].map((ratio) => (
+        <Line key={ratio} x1={0} y1={plotHeight * ratio} x2={width} y2={plotHeight * ratio} stroke={colors.border} strokeWidth={1} />
+      ))}
+      {path && <Path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
+    </Svg>
+  )
+})
 
 export function LineChart({ points, positive, height = 186 }: { points: ChartPoint[]; positive: boolean; height?: number }) {
   const [width, setWidth] = useState(0)
   const sampledPoints = useMemo(() => downsample(points.filter((point) => Number.isFinite(point.close) && Number.isFinite(point.timestamp))), [points])
   const [selectedIndex, setSelectedIndex] = useState(Math.max(0, sampledPoints.length - 1))
+  const selectedIndexRef = useRef(Math.max(0, sampledPoints.length - 1))
+  const coalescerRef = useRef<FrameCoalescer<number> | null>(null)
   const color = positive ? colors.greenDeep : colors.red
   const plotHeight = height - 38
   const pad = 8
-  const min = Math.min(...sampledPoints.map((point) => point.close))
-  const max = Math.max(...sampledPoints.map((point) => point.close))
-  const span = max - min || 1
-  const step = sampledPoints.length > 1 ? (width - pad * 2) / (sampledPoints.length - 1) : 0
-  const coords = sampledPoints.map((point, index) => ({
-    x: pad + index * step,
-    y: plotHeight - pad - ((point.close - min) / span) * (plotHeight - pad * 2),
-  }))
+  const { min, span } = useMemo(() => {
+    const values = sampledPoints.map((point) => point.close)
+    const minValue = values.length ? Math.min(...values) : 0
+    const maxValue = values.length ? Math.max(...values) : 1
+    return { min: minValue, span: maxValue - minValue || 1 }
+  }, [sampledPoints])
+  const coords = useMemo(() => {
+    const step = sampledPoints.length > 1 ? (width - pad * 2) / (sampledPoints.length - 1) : 0
+    return sampledPoints.map((point, index) => ({
+      x: pad + index * step,
+      y: plotHeight - pad - ((point.close - min) / span) * (plotHeight - pad * 2),
+    }))
+  }, [min, pad, plotHeight, sampledPoints, span, width])
   const activeIndex = Math.min(selectedIndex, Math.max(0, sampledPoints.length - 1))
   const selected = sampledPoints[activeIndex]
   const selectedCoord = coords[activeIndex]
+  const timeFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), [])
+  const selectedTime = selected ? timeFormatter.format(new Date(selected.timestamp)) : ""
 
-  useEffect(() => setSelectedIndex(Math.max(0, sampledPoints.length - 1)), [sampledPoints])
+  if (!coalescerRef.current) {
+    coalescerRef.current = createFrameCoalescer<number>(requestAnimationFrame, cancelAnimationFrame, (nextIndex) => {
+      if (nextIndex === selectedIndexRef.current) return
+      selectedIndexRef.current = nextIndex
+      setSelectedIndex(nextIndex)
+    })
+  }
+
+  useEffect(() => {
+    const lastIndex = Math.max(0, sampledPoints.length - 1)
+    selectedIndexRef.current = lastIndex
+    coalescerRef.current?.cancel()
+    setSelectedIndex(lastIndex)
+  }, [sampledPoints])
+
+  useEffect(() => () => coalescerRef.current?.cancel(), [])
 
   function selectAt(locationX: number) {
     if (width <= pad * 2 || sampledPoints.length < 2) return
     const ratio = Math.max(0, Math.min(1, (locationX - pad) / (width - pad * 2)))
-    setSelectedIndex(Math.round(ratio * (sampledPoints.length - 1)))
+    coalescerRef.current?.enqueue(Math.round(ratio * (sampledPoints.length - 1)))
   }
 
   function adjustSelection(direction: -1 | 1) {
-    setSelectedIndex((current) => Math.max(0, Math.min(sampledPoints.length - 1, current + direction)))
+    const nextIndex = Math.max(0, Math.min(sampledPoints.length - 1, selectedIndexRef.current + direction))
+    selectedIndexRef.current = nextIndex
+    coalescerRef.current?.cancel()
+    setSelectedIndex(nextIndex)
   }
 
   return (
     <View style={{ height, width: "100%" }}>
       <View style={styles.chartReadout}>
         <AppText style={[styles.chartValue, { color }]}>{selected ? money(selected.close) : "—"}</AppText>
-        <AppText style={styles.chartTimestamp}>{selected ? chartTime(selected.timestamp) : ""}</AppText>
+        <AppText style={styles.chartTimestamp}>{selectedTime}</AppText>
       </View>
       <View
         style={{ height: plotHeight, width: "100%" }}
@@ -115,19 +155,11 @@ export function LineChart({ points, positive, height = 186 }: { points: ChartPoi
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Price chart"
-        accessibilityValue={{ text: selected ? `${money(selected.close)}, ${chartTime(selected.timestamp)}` : "Unavailable" }}
+        accessibilityValue={{ text: selected ? `${money(selected.close)}, ${selectedTime}` : "Unavailable" }}
         accessibilityActions={[{ name: "decrement", label: "Previous price point" }, { name: "increment", label: "Next price point" }]}
         onAccessibilityAction={(event) => adjustSelection(event.nativeEvent.actionName === "decrement" ? -1 : 1)}
       >
-        {[0.25, 0.5, 0.75].map((ratio) => <View key={ratio} style={[styles.chartGridLine, { top: plotHeight * ratio }]} />)}
-        {width > 0 && coords.slice(1).map((point, index) => {
-            const prev = coords[index]!
-            const dx = point.x - prev.x
-            const dy = point.y - prev.y
-            const length = Math.sqrt(dx * dx + dy * dy)
-            const angle = (Math.atan2(dy, dx) * 180) / Math.PI
-            return <View key={`seg-${index}`} style={[styles.chartSegment, { left: prev.x + dx / 2 - length / 2, top: prev.y + dy / 2 - 1, width: length, backgroundColor: color, transform: [{ rotate: `${angle}deg` }] }]} />
-          })}
+        {width > 0 && <ChartSeries coords={coords} color={color} plotHeight={plotHeight} width={width} />}
         {width > 0 && selectedCoord && <>
           <View style={[styles.chartCrosshair, { left: selectedCoord.x }]} />
           <View style={[styles.chartPointHalo, { left: selectedCoord.x - 7, top: selectedCoord.y - 7, borderColor: color }]} />
@@ -147,8 +179,7 @@ const styles = StyleSheet.create({
   chartReadout: { height: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   chartValue: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   chartTimestamp: { color: colors.muted, fontSize: 10, fontWeight: "500" },
-  chartGridLine: { position: "absolute", left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  chartSegment: { position: "absolute", height: 2, borderRadius: 1 },
+  chartVector: { position: "absolute", left: 0, top: 0 },
   chartCrosshair: { position: "absolute", top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.muted, opacity: 0.42 },
   chartPointHalo: { position: "absolute", width: 14, height: 14, borderRadius: 7, borderWidth: 2, backgroundColor: colors.surface, opacity: 0.9 },
   chartPoint: { position: "absolute", width: 7, height: 7, borderRadius: 3.5 },

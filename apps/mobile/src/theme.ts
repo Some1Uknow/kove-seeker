@@ -14,4 +14,5 @@ export const colors = {
   white: "#FFFFFF",
 }
 
-export const radius = 8
+export const radius = 14
+export const radiusSmall = 10

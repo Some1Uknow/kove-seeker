@@ -1,6 +1,6 @@
 # Kove Mobile — Design Spec (v1, from user dictation 2026-08-05)
 
-Direction: **extremely minimal, light themed, Groww-family blend** (teal primary, white surfaces, 8px corners). Versatile design that always works. Spec-driven: everything below is pinned; deviations get logged in APPROVALS.md.
+Direction: **extremely minimal, light themed, Groww-family blend** (teal primary, white surfaces, 14px cards and 10px compact controls). Dense, calm, and designed for Android phones first. Spec-driven: everything below is pinned; deviations get logged in APPROVALS.md.
 
 ## Design tokens
 
@@ -14,29 +14,28 @@ Direction: **extremely minimal, light themed, Groww-family blend** (teal primary
 | border | `#E9E9EB` | 1px hairlines |
 | soft | `#F5F5F6` | chips, pressed states, marks |
 | red | `#D02C37` | losses, bearish side |
-| radius | 8 | all corners |
-| type | system sans; 700 for values, 600 labels, tabular-nums for prices | |
+| radius | 14 cards / 10 compact controls | no excessive pill shapes |
+| type | Inter; 700 for values, 600 labels, tabular-nums for prices | bundled locally for deterministic native rendering |
 
 ## Screens
 
 ### 1. App shell (every screen)
-- **Top bar**: Kove **logo mark only** (rounded square, teal, white "k") — left. Right: **search** (circle button) then **profile** (circle, person glyph) far-right.
+- **Top bar**: real Kove wordmark — left. Right: **search** then **profile** far-right.
 - **Tabs** (under top bar): `Explore` · `Holdings` — underline on active.
 - No bottom nav (removed).
 
 ### 2. Explore
-- **Trending stocks**: square tiles, 2 per row. First tile is a **hero** (spans 2 rows: big logo, ticker, name, price, change). Remaining tiles: logo mark, ticker, price, change chip. Real logos via `logoUrl` — sourced from the **Tokens.xyz API** (token list includes logos; server enriches stocks once `TOKENS_API_KEY` is configured; fallback = ticker mark). "Trending" = top movers by |change24h|, top one becomes hero.
+- **Top gainers**: four equal square tiles in a 2×2 grid, ranked by positive live 24-hour change.
+- **Top losers**: four equal square tiles in a 2×2 grid directly below, ranked by negative live 24-hour change. Flat or unavailable changes never masquerade as movers.
+- Real logos via `logoUrl` from the **Tokens.xyz API**; fallback = ticker mark only when the provider has no usable image.
 - **Sort button** above the full list; tap → small dropdown: `Alphabetical · Price · Top gainer · Top loser` (checkmark on active). Default Alphabetical.
-- **Full stock list**: vertical rows (mark, ticker, name, sparkline, price, change), **infinite scroll** (paginated 20/batch, FlatList `onEndReached`), pull-to-refresh, **cached** (AsyncStorage, 5-min TTL, offline fallback to cache).
+- **Full stock list**: vertical rows (mark, ticker, name, real provider sparkline when available, price, change), **infinite scroll** (paginated 20/batch, FlatList `onEndReached`), pull-to-refresh, foreground refresh, one-minute live refresh, and a five-minute AsyncStorage cache used only as an explicitly labeled offline fallback.
 
-### 3. Stock detail (modal, slides up)
+### 3. Stock detail (full-screen modal, slides up)
 - Header: back, ticker.
 - Identity: logo mark + name + ticker; big price + change.
-- **Chart** with range tabs `1D 1W 1M 1Y 5Y` (seeded deterministic history; fixture data until a finance API is wired).
-- **Sentiment meter**: horizontal track — **left half red (bearish), right half green (bullish)**, 1–10 scale, marker at score, label ("Bullish · 7/10").
-- **Financials**: market cap, P/E, dividend yield, volume, 52W high/low. (Source later: traditional finance API — flagged in APPROVALS.)
-- **News**: headline list (source · time ago).
-- **Returns calculator**: amount input + period chips (1M/1Y) → "would be worth $X" from history.
+- **Interactive live chart** with range tabs `1D 1W 1M 1Y 5Y`; finger scrubbing reveals the exact provider price and candle timestamp. Missing history renders an honest unavailable state.
+- **Overview / Financials / News tabs** keep different jobs separate instead of stacking a long single page. Financials and news show their live source timestamp.
 - **Buy** button → swap sheet.
 
 ### 4. Buy (swap sheet — bottom drawer, pushes up)
@@ -44,7 +43,7 @@ Direction: **extremely minimal, light themed, Groww-family blend** (teal primary
 - **Pay-asset selector** top: `USDC` / `SOL` toggle (whichever pair the dexes support; SOL converts via live SOL price).
 - Amount input; "Find best quote".
 - **Best-price ranking**: all venues listed live (cheapest on top, re-ranks ~1.2s **polling** — API requests are free since Kove doesn't host servers; chosen over websockets for UX simplicity).
-- Review step: effective price, price impact, network fee, Kove fee (0.1%), eligibility country, risk ack → sign (wallet) → success.
+- Review step: effective price, price impact, network fee, Kove fee (0.15%), eligibility country, risk ack → sign (wallet) → success.
 
 ### 5. Profile sheet
 - Wallet connect/disconnect (address chip).

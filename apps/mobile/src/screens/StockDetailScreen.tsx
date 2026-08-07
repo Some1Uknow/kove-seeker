@@ -4,18 +4,19 @@ import {
   Linking,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
 import { getFinancials, getNews, getStockDetail } from "../api"
-import { colors, radius } from "../theme"
-import type { ChartRange, CompanyFinancials, NewsItem, Stock, StockDetailData } from "../types"
-import { LineChart, StockMark, compactNumber, money } from "../components/ui"
+import { colors, radius, radiusSmall } from "../theme"
+import type { ChartPoint, ChartRange, CompanyFinancials, NewsItem, Stock, StockDetailData } from "../types"
+import { AppText, LineChart, StockMark, compactNumber, money } from "../components/ui"
+import { changeTone, formatChange24h } from "../market-change"
 
 const RANGES: ChartRange[] = ["1D", "1W", "1M", "1Y", "5Y"]
+const Text = AppText
 type DetailTab = "overview" | "financials" | "news"
 
 function formatPublished(value?: string | null) {
@@ -118,28 +119,28 @@ export function StockDetailScreen({ stock, visible, onClose, onBuy }: { stock: S
 
   const series = useMemo(() => {
     const points = detail?.history[range] ?? []
-    return points.length && typeof points[0] === "object" ? (points as { timestamp: number; close: number }[]).map((point) => point.close) : points as number[]
+    return points.filter((point): point is ChartPoint => typeof point === "object" && Number.isFinite(point.timestamp) && Number.isFinite(point.close))
   }, [detail, range])
-  const positive = series.length > 1 ? series[series.length - 1]! >= series[0]! : (stock?.change24h ?? 0) >= 0
+  const positive = series.length > 1 ? series[series.length - 1]!.close >= series[0]!.close : changeTone(stock?.change24h) !== "down"
+  const stockChangeTone = changeTone(stock?.change24h)
 
   if (!stock) return null
-  return <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}><Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.headerIcon}>‹</Text></Pressable><Text style={styles.headerTitle}>{stock.ticker}</Text><View style={styles.headerSpacer} /></View>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.identity}><StockMark stock={stock} size={52} /><View style={styles.identityCopy}><Text style={styles.name}>{stock.name}</Text><Text style={styles.sub}>{stock.ticker} · Tokenized stock exposure</Text></View></View>
-        <Text style={styles.price}>{money(stock.price)}</Text>
-        <Text style={[styles.change, { color: stock.change24h >= 0 ? colors.greenDeep : colors.red }]}>{stock.change24h >= 0 ? "+" : ""}{stock.change24h.toFixed(2)}% today</Text>
+  return <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="fullScreen" statusBarTranslucent={false} navigationBarTranslucent={false} hardwareAccelerated>
+    <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
+      <View style={styles.header}><Pressable style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.headerIcon}>‹</Text></Pressable><Text style={styles.headerTitle}>{stock.ticker}</Text><View style={styles.headerSpacer} /></View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.identity}><StockMark stock={stock} size={50} /><View style={styles.identityCopy}><Text style={styles.name} numberOfLines={2}>{stock.name}</Text><Text style={styles.sub}>{stock.ticker} · Tokenized stock exposure</Text></View></View>
+        <View style={styles.priceLine}><Text style={styles.price}>{money(stock.price)}</Text><View style={[styles.changePill, stockChangeTone === "up" ? styles.changePillPositive : stockChangeTone === "down" ? styles.changePillNegative : styles.changePillNeutral]}><Text style={[styles.change, { color: stockChangeTone === "up" ? colors.greenDeep : stockChangeTone === "down" ? colors.red : colors.muted }]}>{formatChange24h(stock.change24h)}</Text></View></View>
         <View style={styles.chartBlock}>
           {detailLoading ? <View style={styles.chartState}><ActivityIndicator color={colors.greenDeep} /><Text style={styles.stateText}>Loading live history…</Text></View> : detailError ? <View style={styles.chartState}><Text style={styles.stateTitle}>Chart unavailable</Text><Text style={styles.stateText}>{detailError}</Text></View> : series.length > 1 ? <LineChart points={series} positive={positive} /> : <View style={styles.chartState}><Text style={styles.stateTitle}>No history for this range</Text><Text style={styles.stateText}>The live market provider has not returned enough candles yet.</Text></View>}
-          <View style={styles.rangeRow}>{RANGES.map((item) => <Pressable key={item} onPress={() => setRange(item)} style={[styles.rangeChip, item === range && styles.rangeChipActive]} accessibilityRole="tab" accessibilityState={{ selected: item === range }} accessibilityLabel={`${item} chart range`}><Text style={[styles.rangeText, item === range && styles.rangeTextActive]}>{item}</Text></Pressable>)}</View>
+          <View style={styles.rangeRow}>{RANGES.map((item) => <Pressable key={item} onPress={() => setRange(item)} style={({ pressed }) => [styles.rangeChip, item === range && styles.rangeChipActive, pressed && styles.headerButtonPressed]} accessibilityRole="tab" accessibilityState={{ selected: item === range }} accessibilityLabel={`${item} chart range`}><Text style={[styles.rangeText, item === range && styles.rangeTextActive]}>{item}</Text></Pressable>)}</View>
           {detail?.asOf && <Text style={styles.asOf}>Live market data · {formatPublished(detail.asOf)}</Text>}
         </View>
         <View style={styles.detailTabs}>{(["overview", "financials", "news"] as DetailTab[]).map((item) => <Pressable key={item} onPress={() => setTab(item)} style={styles.detailTab} accessibilityRole="tab" accessibilityState={{ selected: tab === item }}><Text style={[styles.detailTabText, tab === item && styles.detailTabTextActive]}>{item[0]!.toUpperCase() + item.slice(1)}</Text>{tab === item && <View style={styles.detailIndicator} />}</Pressable>)}</View>
         {tab === "overview" && <View style={styles.section}><Text style={styles.sectionTitle}>Token market</Text><View style={styles.statsGrid}>{[["Market cap", detail?.financials ? `$${compactNumber(detail.financials.marketCapUsd)}` : "—"], ["24h volume", detail?.financials ? `$${compactNumber(detail.financials.volume24hUsd)}` : "—"], ["Liquidity", detail?.financials?.liquidityUsd ? `$${compactNumber(detail.financials.liquidityUsd)}` : "—"], ["Holders", detail?.financials?.holders ? compactNumber(detail.financials.holders) : "—"]].map(([label, value]) => <View key={label} style={styles.statCell}><Text style={styles.statLabel}>{label}</Text><Text style={styles.statValue}>{value}</Text></View>)}</View><Text style={styles.disclosure}>Tokenized stock exposure is an issuer product, not the underlying registered share. Prices and metrics are market data for the token.</Text></View>}
         {tab === "financials" && <View style={styles.section}><Text style={styles.sectionTitle}>Company financials</Text>{sectionAsOf && <Text style={styles.sectionAsOf}>Alpha Vantage · {formatPublished(sectionAsOf)}</Text>}<Financials data={financials} loading={sectionLoading} error={sectionError} onRetry={() => void loadSection("financials")} /></View>}
         {tab === "news" && <View style={styles.section}><Text style={styles.sectionTitle}>Latest news</Text>{sectionAsOf && <Text style={styles.sectionAsOf}>Alpha Vantage · {formatPublished(sectionAsOf)}</Text>}<News data={news} loading={sectionLoading} error={sectionError} onRetry={() => void loadSection("news")} /></View>}
-        <Pressable onPress={onBuy} style={styles.buyButton} accessibilityRole="button" accessibilityLabel={`Buy ${stock.ticker}`}><Text style={styles.buyButtonText}>Buy {stock.ticker}</Text></Pressable>
+        <Pressable onPress={onBuy} style={({ pressed }) => [styles.buyButton, pressed && styles.buyButtonPressed]} accessibilityRole="button" accessibilityLabel={`Buy ${stock.ticker}`}><Text style={styles.buyButtonText}>Buy {stock.ticker}</Text></Pressable>
       </ScrollView>
     </SafeAreaView>
   </Modal>
@@ -147,37 +148,45 @@ export function StockDetailScreen({ stock, visible, onClose, onBuy }: { stock: S
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  header: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-  headerIcon: { color: colors.text, fontSize: 28, lineHeight: 32 },
-  headerTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  headerSpacer: { width: 32 },
-  content: { paddingHorizontal: 16, paddingBottom: 48 },
-  identity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12 },
+  scroll: { flex: 1 },
+  header: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.background },
+  headerButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radiusSmall },
+  headerButtonPressed: { opacity: 0.58 },
+  headerIcon: { color: colors.text, fontSize: 29, lineHeight: 31, marginTop: -2 },
+  headerTitle: { color: colors.text, fontSize: 14, fontWeight: "700", letterSpacing: 0.1 },
+  headerSpacer: { width: 44 },
+  content: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 20 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 18 },
   identityCopy: { flex: 1, minWidth: 0 },
-  name: { color: colors.text, fontSize: 18, fontWeight: "700" },
-  sub: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  price: { color: colors.text, fontSize: 34, fontWeight: "700", letterSpacing: -1, marginTop: 20 },
-  change: { fontSize: 14, fontWeight: "700", marginTop: 4 },
-  chartBlock: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 18 },
-  chartState: { height: 150, alignItems: "center", justifyContent: "center", gap: 8 },
+  name: { color: colors.text, fontSize: 17, lineHeight: 21, fontWeight: "700", letterSpacing: -0.25 },
+  sub: { color: colors.muted, fontSize: 11, marginTop: 3 },
+  priceLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 18 },
+  price: { color: colors.text, fontSize: 32, lineHeight: 38, fontWeight: "700", letterSpacing: -0.9, fontVariant: ["tabular-nums"] },
+  changePill: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: radiusSmall },
+  changePillPositive: { backgroundColor: colors.greenSoft },
+  changePillNegative: { backgroundColor: "#FCEAEC" },
+  changePillNeutral: { backgroundColor: colors.soft },
+  change: { fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  chartBlock: { backgroundColor: colors.surface, borderRadius: radius, padding: 13, marginTop: 16 },
+  chartState: { height: 186, alignItems: "center", justifyContent: "center", gap: 8 },
   stateTitle: { color: colors.text, fontSize: 14, fontWeight: "700", textAlign: "center" },
   stateText: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: "center" },
-  rangeRow: { flexDirection: "row", gap: 8, marginTop: 12 },
-  rangeChip: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", borderRadius: radius, backgroundColor: colors.soft },
+  rangeRow: { flexDirection: "row", gap: 6, marginTop: 10 },
+  rangeChip: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radiusSmall, backgroundColor: colors.soft },
   rangeChipActive: { backgroundColor: colors.text },
   rangeText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   rangeTextActive: { color: colors.white },
-  asOf: { color: colors.muted, fontSize: 10, marginTop: 10 },
-  detailTabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 22 },
-  detailTab: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center" },
-  detailTabText: { color: colors.muted, fontSize: 13, fontWeight: "600" },
+  asOf: { color: colors.muted, fontSize: 9.5, marginTop: 9 },
+  detailTabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 18 },
+  detailTab: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  detailTabText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
   detailTabTextActive: { color: colors.text, fontWeight: "700" },
   detailIndicator: { position: "absolute", bottom: -1, left: 8, right: 8, height: 2, backgroundColor: colors.greenDeep },
-  section: { marginTop: 20 },
-  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 12 },
+  section: { marginTop: 18 },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.25, marginBottom: 10 },
   sectionAsOf: { color: colors.muted, fontSize: 10, marginTop: -7, marginBottom: 10 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  statCell: { width: "48%", minHeight: 64, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 12, justifyContent: "center" },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
+  statCell: { flexBasis: "47%", flexGrow: 1, minHeight: 68, backgroundColor: colors.surface, borderRadius: radius, padding: 12, justifyContent: "center" },
   statLabel: { color: colors.muted, fontSize: 11 },
   statValue: { color: colors.text, fontSize: 14, fontWeight: "700", marginTop: 5, fontVariant: ["tabular-nums"] },
   disclosure: { color: colors.muted, fontSize: 11, lineHeight: 17, marginTop: 14 },
@@ -191,6 +200,7 @@ const styles = StyleSheet.create({
   newsTitle: { color: colors.text, fontSize: 13, lineHeight: 18 },
   newsMeta: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4 },
   newsArrow: { color: colors.muted, fontSize: 16, marginTop: 2 },
-  buyButton: { minHeight: 54, borderRadius: radius, backgroundColor: colors.greenDeep, alignItems: "center", justifyContent: "center", marginTop: 28 },
-  buyButtonText: { color: colors.white, fontSize: 16, fontWeight: "700" },
+  buyButton: { minHeight: 56, borderRadius: radius, backgroundColor: colors.greenDeep, alignItems: "center", justifyContent: "center", marginTop: 24, marginBottom: 4 },
+  buyButtonPressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
+  buyButtonText: { color: colors.white, fontSize: 15, fontWeight: "700" },
 })

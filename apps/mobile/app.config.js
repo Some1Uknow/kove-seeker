@@ -18,6 +18,7 @@ module.exports = {
     userInterfaceStyle: "automatic",
     plugins: [
       ...(devClient ? ["expo-dev-client"] : []),
+      "expo-font",
       [
         "expo-build-properties",
         {

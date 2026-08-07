@@ -1,10 +1,12 @@
 import NetInfo from "@react-native-community/netinfo"
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import { useFonts } from "expo-font"
 import { StatusBar } from "expo-status-bar"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   AppState,
+  FlatList,
   Image,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -16,24 +18,29 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TextInput,
-  useColorScheme,
   View,
 } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 
 import { ApiUnconfiguredError, createOrder, getApiConfig, getHoldings, getOrders, getQuotes, getStocks, submitOrder } from "./src/api"
-import { colors, radius } from "./src/theme"
+import { colors, radius, radiusSmall } from "./src/theme"
 import type { Holding, Order, QuoteCandidate, QuoteResponse, Stock, StocksTab } from "./src/types"
 import { WalletProvider } from "./src/WalletContext"
 import { useKoveWallet } from "./src/wallet"
 import { ExploreScreen } from "./src/screens/ExploreScreen"
 import { StockDetailScreen } from "./src/screens/StockDetailScreen"
-import { LogoMark, StockMark } from "./src/components/ui"
+import { AppText, KoveBrand, StockMark } from "./src/components/ui"
 
 const expoGoPreview = process.env.EXPO_PUBLIC_EXPO_GO === "true"
 const WALLET_PREVIEW_MESSAGE = "Wallet connection requires the Kove development build. Expo Go is read-only."
+const Text = AppText
+const interFonts = {
+  Inter_400Regular: require("@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf"),
+  Inter_500Medium: require("@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf"),
+  Inter_600SemiBold: require("@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf"),
+  Inter_700Bold: require("@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf"),
+}
 
 function money(value: number | string, digits = 2) {
   const numeric = Number(value)
@@ -56,11 +63,15 @@ function userError(error: unknown) {
 function Splash() {
   return (
     <SafeAreaView style={styles.splash}>
-      <LogoMark size={56} />
+      <KoveBrand width={168} />
       <Text style={styles.splashCopy}>The best route to onchain stocks.</Text>
       <ActivityIndicator style={{ marginTop: 28 }} color={colors.green} />
     </SafeAreaView>
   )
+}
+
+function SearchIcon({ size = 17 }: { size?: number }) {
+  return <View style={{ width: size, height: size }}><View style={[styles.searchIconRing, { width: size * 0.7, height: size * 0.7, borderRadius: size * 0.35 }]} /><View style={[styles.searchIconHandle, { width: size * 0.38 }]} /></View>
 }
 
 function SegmentTabs({ active, onChange }: { active: StocksTab; onChange: (tab: StocksTab) => void }) {
@@ -246,11 +257,11 @@ function ProfileSheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={styles.profilePage}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} navigationBarTranslucent={false} onRequestClose={onClose}>
+      <SafeAreaView style={styles.profilePage} edges={["top", "bottom"]}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle}>Profile</Text>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+          <Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
             <Text style={styles.closeButton}>×</Text>
           </Pressable>
         </View>
@@ -296,6 +307,9 @@ function ProfileSheet({
 
 function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean; stocks: Stock[]; onClose: () => void; onSelect: (stock: Stock) => void }) {
   const [query, setQuery] = useState("")
+  useEffect(() => {
+    if (visible) setQuery("")
+  }, [visible])
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return needle
@@ -308,14 +322,14 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
       : stocks
   }, [query, stocks])
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.modalPage}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} navigationBarTranslucent={false} onRequestClose={onClose}>
+      <SafeAreaView style={styles.modalPage} edges={["top", "bottom"]}>
         <View style={styles.searchHeader}>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
+          <Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close search">
             <Text style={styles.backButton}>‹</Text>
           </Pressable>
           <View style={styles.searchField}>
-            <Text style={styles.searchGlyph}>⌕</Text>
+            <SearchIcon size={16} />
             <TextInput
               autoFocus
               value={query}
@@ -327,31 +341,18 @@ function SearchModal({ visible, stocks, onClose, onSelect }: { visible: boolean;
             />
           </View>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.searchResults}>
-          <Text style={styles.resultsLabel}>{query ? `${results.length} RESULTS` : "ALL STOCKS"}</Text>
-          {results.map((stock) => (
-            <Pressable
-              key={stock.assetId}
-              style={styles.searchResult}
-              onPress={() => {
-                onSelect(stock)
-                onClose()
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${stock.name}, ${stock.ticker}`}
-            >
-              <StockMark stock={stock} size={42} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.stockTicker}>{stock.ticker}</Text>
-                <Text style={styles.stockName}>
-                  {stock.name} · {stock.variants.map((variant) => variant.symbol).join(" / ")}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-          ))}
-          {results.length === 0 && <EmptyState title="No stock found" copy="Try a company name, ticker, xStock, or Ondo symbol." />}
-        </ScrollView>
+        <FlatList
+          data={results}
+          keyExtractor={(stock) => stock.assetId}
+          renderItem={({ item: stock }) => <Pressable style={({ pressed }) => [styles.searchResult, pressed && styles.searchResultPressed]} onPress={() => { onSelect(stock); onClose() }} accessibilityRole="button" accessibilityLabel={`Open ${stock.name}, ${stock.ticker}`}><StockMark stock={stock} size={40} /><View style={{ flex: 1 }}><Text style={styles.stockTicker}>{stock.ticker}</Text><Text style={styles.stockName} numberOfLines={1}>{stock.name} · {stock.variants.map((variant) => variant.symbol).join(" / ")}</Text></View><Text style={styles.chevron}>›</Text></Pressable>}
+          ListHeaderComponent={<Text style={styles.resultsLabel}>{query ? `${results.length} results` : "All stocks"}</Text>}
+          ListEmptyComponent={<EmptyState title="No stock found" copy="Try a company name, ticker, xStock, or Ondo symbol." />}
+          initialNumToRender={14}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.searchResults}
+        />
       </SafeAreaView>
     </Modal>
   )
@@ -494,7 +495,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     }
   }, [address, connect, countryCode, countryValid, eligible, fetchQuotes, onOrderComplete, quote, quoteExpired, selected, signTransactions])
 
-  return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}><SafeAreaView style={styles.buyPage}><View style={styles.buyHeader}><Pressable onPress={stage === "buy" ? onClose : () => setStage(stage === "review" ? "buy" : "review")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.backButton}>‹</Text></Pressable><Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : stage === "review" || stage === "signing" ? "Review order" : `Buy ${stock.ticker}`}</Text><Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><Text style={styles.closeButton}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}><ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
+  return <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} navigationBarTranslucent={false} onRequestClose={onClose}><SafeAreaView style={styles.buyPage} edges={["top", "bottom"]}><View style={styles.buyHeader}><Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={stage === "buy" ? onClose : () => setStage(stage === "review" ? "buy" : "review")} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.backButton}>‹</Text></Pressable><Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : stage === "review" || stage === "signing" ? "Review order" : `Buy ${stock.ticker}`}</Text><Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"><Text style={styles.closeButton}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}><ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
     {stage === "buy" && <><View style={styles.buyStockIdentity}><StockMark stock={stock} size={48} /><View style={styles.buyIdentityCopy}><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{stock.variants.length} live issuer routes eligible</Text></View></View><View style={styles.amountCard}><Text style={styles.mutedLabel}>You pay</Text><View style={styles.amountLine}><Text style={styles.currencySign}>$</Text><TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} selectTextOnFocus placeholder="0.00" placeholderTextColor={colors.muted} accessibilityLabel="USDC amount" /><Text style={styles.usdcPill}>USDC</Text></View><Text style={styles.amountHint}>Minimum $1 · Maximum $100,000 · quotes refresh while this page is open</Text></View>{loading && <View style={styles.refreshRow}><ActivityIndicator size="small" color={colors.greenDeep} /><Text style={styles.updatingText}>Checking live routes…</Text></View>}{quote && selected && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST LIVE ROUTE</Text><Text style={styles.bestSummaryValue}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.bestSummaryMeta}>for {money(numericAmount)} USDC · updates every 3 seconds</Text></View><Text style={styles.routeHeading}>All executable routes</Text>{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} best={candidate.id === quote.winnerId} flash={flashes[candidate.id]} />)}<Pressable style={styles.primaryButton} onPress={() => { setNowMs(Date.now()); setStage("review") }} accessibilityRole="button"><Text style={styles.primaryButtonText}>Review order</Text></Pressable></>}{!loading && !quote && Number.isFinite(numericAmount) && numericAmount >= 1 && <Text style={styles.warningText}>{error ?? "Waiting for a live quote…"}</Text>}{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
     {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>Calculated by the live transaction</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Kove fee</Text><Text style={styles.reviewValue}>{selected.feeBps ? `${(selected.feeBps / 100).toFixed(2)}%` : "—"}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote validity</Text><Text style={[styles.reviewValue, quoteExpired && { color: colors.red }]}>{quoteExpired ? "Expired" : `${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s remaining`}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Trading is available only where the launch allowlist permits it. Your answers are recorded with this order.</Text><TextInput value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase())} autoCapitalize="characters" maxLength={2} style={styles.countryInput} placeholder="Country code" placeholderTextColor={colors.muted} accessibilityLabel="Two-letter country code" /><View style={styles.switchRow}><Text style={styles.switchCopy}>I confirm I am eligible to trade from this country.</Text><Switch value={notUsPerson} onValueChange={setNotUsPerson} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I confirm I am eligible to trade from this country" /></View><View style={styles.switchRow}><Text style={styles.switchCopy}>I understand this is tokenized stock exposure, not the underlying share.</Text><Switch value={understoodTokenized} onValueChange={setUnderstoodTokenized} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I understand tokenized stock exposure" /></View></View><Pressable style={[styles.primaryButton, (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled]} onPress={() => void execute()} disabled={loading || quoteExpired || !eligible || !countryValid} accessibilityRole="button"><Text style={styles.primaryButtonText}>{loading ? "Preparing wallet…" : quoteExpired ? "Quote expired" : !countryValid ? "Enter country code" : "Sign & pay"}</Text></Pressable>{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
     {stage === "success" && <View style={styles.successState}><View style={styles.successIcon}><Text style={styles.successIconText}>✓</Text></View><Text style={styles.successTitle}>Order submitted</Text><Text style={styles.successCopy}>Your live order is in Profile. Confirmed token balances will appear in Holdings.</Text>{completedOrder?.signature && /^[1-9A-HJ-NP-Za-km-z]{32,100}$/.test(completedOrder.signature) && <Pressable style={styles.solscanLink} onPress={() => void Linking.openURL(`https://solscan.io/tx/${completedOrder.signature}`).catch(() => {})} accessibilityRole="link"><Text style={styles.solscanLinkText}>View transaction ↗</Text></Pressable>}<Pressable style={styles.primaryButton} onPress={onClose} accessibilityRole="button"><Text style={styles.primaryButtonText}>Done</Text></Pressable></View>}
@@ -504,7 +505,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
 function ConfigScreen({ onRetry }: { onRetry: () => void }) {
   return (
     <SafeAreaView style={styles.splash}>
-      <LogoMark size={56} />
+      <KoveBrand width={160} />
       <Text style={styles.configTitle}>Kove API not configured</Text>
       <Text style={styles.configCopy}>
         Set EXPO_PUBLIC_API_URL to your Kove API endpoint and rebuild the app. Release builds require an https API URL.
@@ -518,7 +519,6 @@ function ConfigScreen({ onRetry }: { onRetry: () => void }) {
 
 function KoveApp() {
   const wallet = useKoveWallet()
-  const colorScheme = useColorScheme()
   const [stocks, setStocks] = useState<Stock[]>([])
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [orders, setOrders] = useState<Order[]>([])
@@ -579,16 +579,33 @@ function KoveApp() {
     [wallet.address],
   )
 
+  const refreshMarket = useCallback(async () => {
+    const result = await getStocks()
+    if (result.mode === "live") {
+      setStocks(result.stocks)
+      setCatalogError(null)
+      setCacheAgeMin(result.fromCache && result.cachedAt ? Math.max(1, Math.round((Date.now() - result.cachedAt) / 60_000)) : null)
+      return
+    }
+    setCatalogError(result.error ?? "Live stock data is unavailable")
+  }, [])
+
   useEffect(() => {
     load()
   }, [load])
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (tab === "explore" && !offline && AppState.currentState === "active") void refreshMarket().catch(() => {})
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [offline, refreshMarket, tab])
   useEffect(() => NetInfo.addEventListener((state) => setOffline(!state.isConnected)), [])
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active" && wallet.address) load(true)
+      if (state === "active") load(true)
     })
     return () => subscription.remove()
-  }, [load, wallet.address])
+  }, [load])
 
   function orderComplete(order: Order) {
     setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)])
@@ -600,14 +617,14 @@ function KoveApp() {
 
   return (
     <SafeAreaView style={styles.app} edges={["top"]}>
-      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+      <StatusBar style="dark" />
       {offline && (
         <View style={styles.offlineBanner}>
           <Text style={styles.offlineText}>You’re offline · live quotes are paused</Text>
         </View>
       )}
       <View style={styles.appHeader}>
-        <LogoMark size={34} />
+        <KoveBrand width={96} />
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]}
@@ -616,7 +633,7 @@ function KoveApp() {
             accessibilityLabel="Search assets"
             hitSlop={8}
           >
-            <Text style={styles.searchButtonText}>⌕</Text>
+            <SearchIcon size={18} />
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
@@ -658,6 +675,8 @@ function KoveApp() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts(interFonts)
+  if (!fontsLoaded && !fontError) return <SafeAreaProvider><Splash /></SafeAreaProvider>
   return (
     <SafeAreaProvider>
       <WalletProvider>
@@ -669,23 +688,23 @@ export default function App() {
 
 const legacyStyles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
-  splashCopy: { marginTop: 14, color: colors.muted, fontSize: 14 },
+  splashCopy: { marginTop: 18, color: colors.muted, fontSize: 13 },
   configTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 18 },
   configCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
-  offlineBanner: { backgroundColor: colors.text, paddingVertical: 8, alignItems: "center" },
+  offlineBanner: { backgroundColor: colors.text, paddingVertical: 7, alignItems: "center" },
   offlineText: { color: colors.white, fontSize: 12, fontWeight: "600" },
   noticeBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 9, paddingHorizontal: 12, flexDirection: "row", borderRadius: radius, backgroundColor: colors.greenSoft, alignItems: "center" },
   demoDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green, marginRight: 8 },
   noticeText: { color: colors.greenDeep, flex: 1, fontSize: 11, lineHeight: 15, fontWeight: "600" },
-  cacheBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: radius, backgroundColor: colors.soft, alignItems: "center" },
+  cacheBanner: { marginHorizontal: 16, marginBottom: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: radiusSmall, backgroundColor: colors.soft, alignItems: "center" },
   cacheText: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   segmentTabs: { flexDirection: "row", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
-  segmentTab: { flex: 1, minHeight: 46, alignItems: "center", justifyContent: "center" },
-  segmentTabText: { fontSize: 13, color: colors.muted, fontWeight: "600" },
+  segmentTab: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  segmentTabText: { fontSize: 12, color: colors.muted, fontWeight: "600" },
   segmentTabTextActive: { color: colors.text, fontWeight: "700" },
   segmentIndicator: { position: "absolute", left: 16, right: 16, bottom: -1, height: 2, borderRadius: 1, backgroundColor: colors.green },
   scrollContent: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.4, marginBottom: 10 },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.3, marginBottom: 10 },
   primaryButton: { minHeight: 54, borderRadius: radius, backgroundColor: colors.greenDeep, alignItems: "center", justifyContent: "center", marginTop: 18, paddingHorizontal: 18 }, // AA-safe surface (white text 4.6:1) — APPROVALS 2026-08-06
   buttonDisabled: { opacity: 0.45 },
   primaryButtonText: { color: colors.white, fontSize: 15, fontWeight: "700" },
@@ -702,14 +721,15 @@ const legacyStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   ...legacyStyles,
   app: { flex: 1, backgroundColor: colors.background },
-  appHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
-  searchButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
-  searchButtonText: { color: colors.text, fontSize: 20, lineHeight: 22, transform: [{ rotate: "-18deg" }] },
-  profileButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", gap: 1 },
+  appHeader: { minHeight: 58, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  searchButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
+  searchIconRing: { position: "absolute", left: 1, top: 1, borderWidth: 1.7, borderColor: colors.text },
+  searchIconHandle: { position: "absolute", height: 1.7, right: 0, bottom: 2, borderRadius: 1, backgroundColor: colors.text, transform: [{ rotate: "45deg" }] },
+  profileButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center", gap: 1 },
   personHead: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.muted },
   personBody: { width: 16, height: 7, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: colors.muted },
-  portfolioCard: { padding: 20, borderRadius: radius, backgroundColor: colors.text, marginBottom: 20 },
+  portfolioCard: { padding: 18, borderRadius: radius, backgroundColor: colors.text, marginBottom: 20 },
   mutedLabelLight: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   portfolioValue: { color: colors.white, fontSize: 30, fontWeight: "700", letterSpacing: -1, marginTop: 6 },
   portfolioGain: { color: colors.muted, fontSize: 11, marginTop: 6 },
@@ -725,9 +745,10 @@ const styles = StyleSheet.create({
   variantHolding: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 },
   variantSymbol: { color: colors.text, fontSize: 12, fontWeight: "700" },
   profilePage: { flex: 1, backgroundColor: colors.background },
-  sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14 },
-  sheetTitle: { color: colors.text, fontSize: 17, fontWeight: "700" },
-  closeButton: { color: colors.muted, fontSize: 24, lineHeight: 26 },
+  sheetHeader: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  sheetTitle: { color: colors.text, fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
+  modalIconButton: { width: 44, height: 44, borderRadius: radiusSmall, alignItems: "center", justifyContent: "center" },
+  closeButton: { color: colors.muted, fontSize: 25, lineHeight: 27 },
   profileContent: { paddingHorizontal: 16, paddingBottom: 40 },
   profileCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14 },
   avatar: { width: 46, height: 46, borderRadius: radius, backgroundColor: colors.greenSoft, alignItems: "center", justifyContent: "center" },
@@ -751,25 +772,25 @@ const styles = StyleSheet.create({
   aboutTitle: { color: colors.text, fontSize: 13, fontWeight: "700" },
   aboutCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 6 },
   modalPage: { flex: 1, backgroundColor: colors.background },
-  searchHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
-  backButton: { color: colors.text, fontSize: 26, lineHeight: 28, paddingHorizontal: 2 },
-  searchField: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius, paddingHorizontal: 12, height: 42 },
-  searchGlyph: { color: colors.muted, fontSize: 16, marginRight: 8, transform: [{ rotate: "-18deg" }] },
-  searchInput: { flex: 1, color: colors.text, fontSize: 14 },
-  searchResults: { paddingHorizontal: 16, paddingBottom: 40 },
-  resultsLabel: { color: colors.muted, fontSize: 10, fontWeight: "700", letterSpacing: 1.1, marginTop: 8, marginBottom: 6 },
-  searchResult: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },
+  searchHeader: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 8, paddingRight: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
+  backButton: { color: colors.text, fontSize: 27, lineHeight: 29, marginTop: -2 },
+  searchField: { flex: 1, flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: colors.soft, borderRadius: radiusSmall, paddingHorizontal: 12, height: 42 },
+  searchInput: { flex: 1, color: colors.text, fontSize: 13, fontFamily: "Inter_400Regular" },
+  searchResults: { paddingHorizontal: 16, paddingBottom: 32 },
+  resultsLabel: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.3, marginTop: 16, marginBottom: 8 },
+  searchResult: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  searchResultPressed: { backgroundColor: colors.soft },
   chevron: { color: colors.muted, fontSize: 18 },
   buyPage: { flex: 1, backgroundColor: colors.background },
-  buyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
-  buyHeaderTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  buyContent: { paddingHorizontal: 16, paddingBottom: 40 },
+  buyHeader: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  buyHeaderTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  buyContent: { paddingHorizontal: 16, paddingBottom: 24 },
   buyStockIdentity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   buyIdentityCopy: { flex: 1, minWidth: 0 },
   buyMark: { width: 52, height: 52, borderRadius: 17, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
   buyMarkText: { color: colors.text, fontSize: 16, fontWeight: "700" },
   buyStockName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  amountCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 16 },
+  amountCard: { backgroundColor: colors.surface, borderRadius: radius, padding: 14, marginTop: 16 },
   payAssetRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
   payAssetChip: { paddingHorizontal: 16, paddingVertical: 7, minHeight: 38, justifyContent: "center", borderRadius: radius, backgroundColor: colors.soft },
   payAssetChipActive: { backgroundColor: colors.text },
@@ -778,7 +799,7 @@ const styles = StyleSheet.create({
   mutedLabel: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   amountLine: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   currencySign: { color: colors.text, fontSize: 26, fontWeight: "700", marginRight: 6 },
-  amountInput: { flex: 1, color: colors.text, fontSize: 34, fontWeight: "700", paddingVertical: 2, fontVariant: ["tabular-nums"] },
+  amountInput: { flex: 1, color: colors.text, fontSize: 34, fontWeight: "700", fontFamily: "Inter_700Bold", paddingVertical: 2, fontVariant: ["tabular-nums"] },
   usdcPill: { backgroundColor: colors.soft, borderRadius: radius, paddingHorizontal: 10, paddingVertical: 5, color: colors.text, fontSize: 12, fontWeight: "700", overflow: "hidden" },
   amountHint: { color: colors.muted, fontSize: 11, marginTop: 10 },
   compareExplainer: { flexDirection: "row", gap: 12, alignItems: "flex-start", padding: 14, borderRadius: radius, backgroundColor: colors.greenSoft, marginTop: 16 },
@@ -833,7 +854,7 @@ const styles = StyleSheet.create({
   eligibilityCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 14 },
   eligibilityTitle: { color: colors.text, fontSize: 13, fontWeight: "700" },
   eligibilityCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
-  countryInput: { borderWidth: 1, borderColor: colors.border, borderRadius: radius, paddingHorizontal: 12, height: 44, color: colors.text, fontSize: 14, marginTop: 10, backgroundColor: colors.background },
+  countryInput: { borderWidth: 1, borderColor: colors.border, borderRadius: radiusSmall, paddingHorizontal: 12, height: 48, color: colors.text, fontSize: 14, fontFamily: "Inter_400Regular", marginTop: 10, backgroundColor: colors.background },
   switchRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
   switchCopy: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
   successState: { alignItems: "center", paddingTop: 60, paddingHorizontal: 20 },

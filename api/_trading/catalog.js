@@ -8,6 +8,12 @@ const cache = globalThis.__koveCatalogCache ?? { value: null, expiresAt: 0 }
 globalThis.__koveCatalogCache = cache
 const titanPriceCache = { value: null, expiresAt: 0 }
 
+function nullableNumber(value) {
+  if (value == null || value === "") return null
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? numeric : null
+}
+
 function collectVariants(row) {
   const candidates = [
     ...(Array.isArray(row.variants) ? row.variants : []),
@@ -41,7 +47,7 @@ function normalizeResponse(payload) {
     name: row.name ?? row.profile?.name ?? row.symbol ?? row.assetId,
     logoUrl: row.imageUrl ?? row.logoUrl ?? row.primaryVariant?.market?.logoURI ?? row.primaryVariant?.market?.logoUri ?? null,
     price: Number(row.stats?.price ?? row.canonicalMarket?.price ?? row.price ?? 0),
-    change24h: Number(row.stats?.priceChange24hPercent ?? row.change24h ?? 0),
+    change24h: nullableNumber(row.stats?.priceChange24hPercent ?? row.change24h),
     // A missing sparkline is an unavailable data point, never a synthetic chart.
     sparkline: Array.isArray(row.sparkline) ? row.sparkline.filter((value) => typeof value === "number" && Number.isFinite(value)) : [],
     variants: collectVariants(row),
@@ -95,7 +101,7 @@ export async function getCatalog({ force = false } = {}) {
     cache.value = await finalize(stocks, "live", "live")
     // Keep list prices/logos reasonably fresh without turning every pull-to-refresh
     // into an unbounded provider fan-out. Quotes remain independently live.
-    cache.expiresAt = Date.now() + 5 * 60 * 1_000
+    cache.expiresAt = Date.now() + 60_000
     return cache.value
   } catch (error) {
     console.error("catalog upstream error", error)

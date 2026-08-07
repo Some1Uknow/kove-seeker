@@ -103,6 +103,34 @@ test("catalog reports live reason when the tokens API succeeds", async () => {
   }
 })
 
+test("catalog preserves an unavailable 24-hour change instead of inventing +0.00%", async () => {
+  resetCatalogCache()
+  const previousKey = process.env.TOKENS_API_KEY
+  const previousRelease = process.env.KOVE_PUBLIC_RELEASE
+  process.env.TOKENS_API_KEY = "test-key"
+  process.env.KOVE_PUBLIC_RELEASE = "true"
+  try {
+    const payload = {
+      assets: [
+        {
+          assetId: "apple",
+          symbol: "AAPL",
+          name: "Apple",
+          stats: { price: 214.38 },
+          variants: [{ variantId: "v1", symbol: "AAPLx", mint: "MintXxx", issuer: "xstocks", tokenProgram: "token-2022", market: { decimals: 8 } }],
+        },
+      ],
+    }
+    const result = await withFetch(async () => ({ ok: true, json: async () => payload }), () => getCatalog({ force: true }))
+    assert.equal(result.stocks[0].change24h, null)
+  } finally {
+    if (previousKey === undefined) delete process.env.TOKENS_API_KEY
+    else process.env.TOKENS_API_KEY = previousKey
+    if (previousRelease === undefined) delete process.env.KOVE_PUBLIC_RELEASE
+    else process.env.KOVE_PUBLIC_RELEASE = previousRelease
+  }
+})
+
 test("getCatalog never throws", async () => {
   resetCatalogCache()
   const previous = process.env.TOKENS_API_KEY

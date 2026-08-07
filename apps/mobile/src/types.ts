@@ -21,7 +21,7 @@ export type Stock = {
   name: string
   logoUrl?: string | null
   price: number
-  change24h: number
+  change24h: number | null
   sparkline: number[]
   variants: StockVariant[]
 }

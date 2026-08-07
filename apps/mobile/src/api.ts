@@ -88,12 +88,19 @@ export async function verifyAuth(walletAddress: string, nonce: string, message: 
   })
 }
 
-export type StockCatalogResult = { stocks: Stock[]; mode: "live" | "unavailable"; fromCache?: boolean; cachedAt?: number; error?: string }
+export type StockCatalogResult = { stocks: Stock[]; mode: "live" | "unavailable"; fromCache?: boolean; cachedAt?: number; error?: string; reason?: string }
 
 export async function getStocks(): Promise<StockCatalogResult> {
   try {
-    const result = await request<{ stocks: Stock[]; mode: "live" | "fixture" }>("/api/stocks")
-    if (result.mode !== "live") return { stocks: [], mode: "unavailable", error: "Live stock data is not available" }
+    const result = await request<{ stocks: Stock[]; mode: "live" | "fixture" | "unavailable"; reason?: string }>("/api/stocks")
+    if (result.mode !== "live") {
+      const error = result.reason === "missing-tokens-key"
+        ? "Live provider is not configured on the local API. Start it with pnpm api:local."
+        : result.reason === "upstream-error"
+          ? "Live stock provider is unavailable. Retry in a moment."
+          : "Live stock data is not available"
+      return { stocks: [], mode: "unavailable", error, reason: result.reason }
+    }
     AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ...result, cachedAt: Date.now() })).catch(() => {})
     return { stocks: result.stocks, mode: "live" }
   } catch (error) {

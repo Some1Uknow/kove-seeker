@@ -10,6 +10,7 @@
     "db:migrate:trading": "node scripts/migrate-trading.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
+    "api:local": "node scripts/start-local-api.mjs",
     "video:studio": "remotion studio src/video/Root.tsx",
     "video:render:kove-demo": "remotion render src/video/Root.tsx KoveDemo60 public/kove-demo.mp4",
     "video:render:kove-investor": "remotion render src/video/Root.tsx KoveInvestorDemo60 public/kove-investor-demo.mp4",

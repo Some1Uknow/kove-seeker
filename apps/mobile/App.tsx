@@ -32,6 +32,9 @@ import { ExploreScreen } from "./src/screens/ExploreScreen"
 import { StockDetailScreen } from "./src/screens/StockDetailScreen"
 import { LogoMark, StockMark } from "./src/components/ui"
 
+const expoGoPreview = process.env.EXPO_PUBLIC_EXPO_GO === "true"
+const WALLET_PREVIEW_MESSAGE = "Wallet connection requires the Kove development build. Expo Go is read-only."
+
 function money(value: number | string, digits = 2) {
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return "—"
@@ -94,18 +97,14 @@ function EmptyState({ title, copy, action }: { title: string; copy: string; acti
   )
 }
 
-function HoldingsView({ holdings, connected, error, onRefresh, onConnect }: { holdings: Holding[]; connected: boolean; error: boolean; onRefresh: () => void; onConnect: () => void }) {
+function HoldingsView({ holdings, connected, error, onRefresh, onConnect, walletUnavailable }: { holdings: Holding[]; connected: boolean; error: boolean; onRefresh: () => void; onConnect: () => void; walletUnavailable: boolean }) {
   const [expanded, setExpanded] = useState<string | null>(holdings[0]?.assetId ?? null)
   if (!connected) {
     return (
       <EmptyState
         title="See your holdings"
-        copy="Connect a Solana wallet to group xStocks and Ondo positions by company."
-        action={
-          <Pressable style={styles.primarySmall} onPress={onConnect}>
-            <Text style={styles.primarySmallText}>Connect wallet</Text>
-          </Pressable>
-        }
+        copy={walletUnavailable ? "Wallet signing is unavailable in Expo Go. Open the Kove development build to connect." : "Connect a Solana wallet to group xStocks and Ondo positions by company."}
+        action={walletUnavailable ? <Text style={styles.warningText}>{WALLET_PREVIEW_MESSAGE}</Text> : <Pressable style={styles.primarySmall} onPress={onConnect}><Text style={styles.primarySmallText}>Connect wallet</Text></Pressable>}
       />
     )
   }
@@ -221,11 +220,13 @@ function ProfileSheet({
   visible,
   orders,
   ordersError,
+  walletUnavailable,
   onClose,
 }: {
   visible: boolean
   orders: Order[]
   ordersError: boolean
+  walletUnavailable: boolean
   onClose: () => void
 }) {
   const { address, connect, connecting, disconnect } = useKoveWallet()
@@ -233,6 +234,10 @@ function ProfileSheet({
 
   function handleWalletPress() {
     setConnectError(null)
+    if (walletUnavailable) {
+      setConnectError(WALLET_PREVIEW_MESSAGE)
+      return
+    }
     if (address) {
       disconnect().catch(() => setConnectError("Couldn't disconnect — try again"))
     } else {
@@ -259,7 +264,7 @@ function ProfileSheet({
               <Text style={styles.profileSub}>{address ? shortAddress(address) : "Connect to trade and see holdings"}</Text>
             </View>
             <Pressable
-              style={({ pressed }) => [styles.walletButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.walletButton, walletUnavailable && styles.walletButtonDisabled, pressed && styles.pressed]}
               onPress={handleWalletPress}
               accessibilityRole="button"
               accessibilityLabel={address ? "Disconnect wallet" : "Connect wallet"}
@@ -268,7 +273,7 @@ function ProfileSheet({
               {connecting ? (
                 <ActivityIndicator size="small" color={colors.white} />
               ) : (
-                <Text style={styles.walletButtonText}>{address ? "Disconnect" : "Connect"}</Text>
+                <Text style={styles.walletButtonText}>{walletUnavailable ? "Dev build required" : address ? "Disconnect" : "Connect"}</Text>
               )}
             </Pressable>
           </View>
@@ -638,11 +643,11 @@ function KoveApp() {
           <ExploreScreen stocks={stocks} loading={loading} refreshing={refreshing} error={catalogError} onRefresh={() => load(true)} onSelect={setSelectedStock} />
         )}
         {tab === "holdings" && (
-          <HoldingsView holdings={holdings} connected={Boolean(wallet.address)} error={holdingsError} onRefresh={() => load(true)} onConnect={() => wallet.connect().catch(() => {})} />
+          <HoldingsView holdings={holdings} connected={Boolean(wallet.address)} error={holdingsError} onRefresh={() => load(true)} onConnect={() => wallet.connect().catch(() => {})} walletUnavailable={expoGoPreview} />
         )}
       </View>
       <SearchModal visible={searchOpen} stocks={stocks} onClose={() => setSearchOpen(false)} onSelect={setSelectedStock} />
-      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} onClose={() => setProfileOpen(false)} />
+      <ProfileSheet visible={profileOpen} orders={orders} ordersError={ordersError} walletUnavailable={expoGoPreview} onClose={() => setProfileOpen(false)} />
       <StockDetailScreen
         stock={selectedStock}
         visible={Boolean(selectedStock) && !buyOpen}
@@ -732,6 +737,7 @@ const styles = StyleSheet.create({
   profileName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   profileSub: { color: colors.muted, fontSize: 11, marginTop: 3 },
   walletButton: { backgroundColor: colors.text, borderRadius: radius, paddingHorizontal: 14, paddingVertical: 9, minHeight: 48, justifyContent: "center" },
+  walletButtonDisabled: { backgroundColor: colors.muted },
   walletButtonText: { color: colors.white, fontSize: 12, fontWeight: "700" },
   ordersCard: { backgroundColor: colors.surface, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 13, paddingVertical: 4 },
   orderRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },

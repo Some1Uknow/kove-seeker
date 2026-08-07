@@ -14,10 +14,10 @@ From the repository root:
 
 1. Run `pnpm install --frozen-lockfile`.
 2. Copy `apps/mobile/.env.example` to `apps/mobile/.env.local`.
-3. Start the web app and serverless API with `vercel dev --local --listen 0.0.0.0:3000`.
+3. Start the web app and serverless API with `pnpm api:local` (this injects the ignored root `.env.local` into the local API process; use `pnpm api:local -- --listen 0.0.0.0:3000` to set the port explicitly).
 4. For the Android emulator, keep `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000`. For a physical device, replace `10.0.2.2` with the Mac's LAN IP and keep both devices on the same network.
 5. Start an emulator or connect a device with USB debugging enabled, then confirm it appears in `adb devices`.
-6. Run `pnpm mobile:android` for the full wallet-enabled custom development build. For a QR-only visual/data preview, run `pnpm mobile:start:go`; Expo Go must support this app's Expo SDK 57 (Expo Go 54.x is incompatible), and it does not include wallet signing, so Profile/Buy wallet actions are intentionally unavailable there.
+6. Run `pnpm mobile:android` for the full wallet-enabled custom development build. For a QR-only visual/data preview, run `pnpm mobile:start:go`; Expo Go must support this app's Expo SDK 57 (Expo Go 54.x is incompatible), and it does not include wallet signing, so the preview labels wallet actions as development-build-only.
 7. For later JavaScript-only sessions, keep the development build installed and run `pnpm mobile:start`.
 
 Release builds never fall back to fixture stocks, charts, quotes, holdings, or orders. A missing or unreachable live provider renders an explicit unavailable state. Local server tests may still exercise fixture adapters, but those adapters are blocked by `KOVE_PUBLIC_RELEASE=true`.

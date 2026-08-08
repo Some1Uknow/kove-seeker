@@ -1,58 +1,87 @@
-import { normalizeCandidate } from "../normalize.js"
-import { getFeeReceiver } from "../fees.js"
-import { USDC_MINT } from "./tokens.js"
 import { PublicKey } from "@solana/web3.js"
+import { normalizeCandidate } from "../normalize.js"
+import { getFeeBps, getFeeReceiver } from "../fees.js"
+import { USDC_MINT } from "./tokens.js"
+import { raydiumImpactToBps, validateExactInQuote } from "./contracts.js"
+import { fetchProviderJson, providerResponseTime } from "./http.js"
+import { associatedTokenAddress, tokenProgramId, TOKEN_PROGRAM_ID } from "./token-accounts.js"
 
 const RAYDIUM_BASE = "https://transaction-v1.raydium.io"
-const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
-const TOKEN_2022_PROGRAM_ID = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
-const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
 
-function associatedTokenAddress(mint, owner, tokenProgram) {
-  return PublicKey.findProgramAddressSync([owner.toBuffer(), tokenProgram.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM_ID)[0].toBase58()
+function referral() {
+  const receiver = getFeeReceiver()
+  // Raydium's documented Trade API referral is fixed at 1%. Never claim the
+  // app's usual 15 bps was collected by silently sending an unrelated field.
+  return receiver && getFeeBps() === 100 ? { wallet: receiver, feeBps: 100 } : { wallet: null, feeBps: 0 }
 }
 
-async function fetchJson(url, init = {}, timeoutMs = 4_000) {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.error ?? body.message ?? `${new URL(url).hostname} returned ${response.status}`)
-  return body
+function quoteParams(variant, inputAmountRaw, referralWallet) {
+  return new URLSearchParams({
+    inputMint: USDC_MINT,
+    outputMint: variant.mint,
+    amount: String(inputAmountRaw),
+    slippageBps: "50",
+    txVersion: "V0",
+    ...(referralWallet ? { referrer: referralWallet } : {}),
+  })
+}
+
+function validateRaydiumQuote(body, variant, inputAmountRaw) {
+  if (!body.success || !body.data) throw new Error(body.msg ?? "No Raydium route")
+  const amounts = validateExactInQuote(body.data, { inputMint: USDC_MINT, outputMint: variant.mint, inputAmount: inputAmountRaw }, { inputAmount: "inputAmount", outputAmount: "outputAmount" })
+  return { ...amounts, data: body.data }
+}
+
+function priorityFee() {
+  const value = Number(process.env.RAYDIUM_COMPUTE_UNIT_PRICE_MICRO_LAMPORTS ?? 200_000)
+  if (!Number.isInteger(value) || value < 0 || value > 10_000_000) throw new Error("RAYDIUM_COMPUTE_UNIT_PRICE_MICRO_LAMPORTS is invalid")
+  return String(value)
+}
+
+async function getQuote(variant, inputAmountRaw, referralWallet, { cacheTtlMs = 0, timeoutMs = 4_000 } = {}) {
+  return fetchProviderJson(`${RAYDIUM_BASE}/compute/swap-base-in?${quoteParams(variant, inputAmountRaw, referralWallet)}`, {}, {
+    provider: "raydium", cacheTtlMs, timeoutMs, totalTimeoutMs: Math.max(timeoutMs, 7_000),
+  })
 }
 
 export const raydiumVenue = {
   key: "raydium",
   label: "Raydium",
   adapterKind: "direct",
+  upstream: "raydium",
   fixtureFactor: 1,
 
   async quote(stock, variant, inputAmountRaw) {
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", txVersion: "V0" })
-    const body = await fetchJson(`${RAYDIUM_BASE}/compute/swap-base-in?${params}`)
-    if (!body.success || !body.data) throw new Error(body.msg ?? "No Raydium route")
+    const fee = referral()
+    const body = await getQuote(variant, inputAmountRaw, fee.wallet, { cacheTtlMs: 5_000 })
+    const quote = validateRaydiumQuote(body, variant, inputAmountRaw)
     return normalizeCandidate({
       stock, variant, venue: "raydium", venueLabel: "Raydium", routeLabel: "Raydium direct route", adapterKind: "direct",
-      inputAmountRaw, outputAmountRaw: body.data.outputAmount, minOutputRaw: body.data.otherAmountThreshold ?? body.data.minOutputAmount,
-      // Raydium returns percentage units (0.06 = 0.06%), unlike Jupiter's
-      // fractional priceImpactPct (0.0006 = 0.06%). Percent -> bps is ×100.
-      priceImpactBps: Number(body.data.priceImpactPct ?? 0) * 100, expiresAt: new Date(Date.now() + 10_000).toISOString(),
+      inputAmountRaw, outputAmountRaw: quote.outputAmount, minOutputRaw: quote.minimumOutput,
+      priceImpactBps: raydiumImpactToBps(quote.data.priceImpactPct), expiresAt: new Date(providerResponseTime(body) + 10_000).toISOString(), feeBps: fee.feeBps,
+      providerContext: { upstream: "raydium", quoteId: body.id ?? null, routePools: Array.isArray(quote.data.routePlan) ? quote.data.routePlan.map((hop) => hop.poolId).filter(Boolean) : [] },
     })
   },
 
   async buildOrder(variant, inputAmountRaw, walletAddress) {
-    const tokenProgram = variant.tokenProgram === "token-2022" ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID
+    const fee = referral()
+    const tokenProgram = tokenProgramId(variant.tokenProgram)
     const owner = new PublicKey(walletAddress)
-    const inputAccount = associatedTokenAddress(new PublicKey(USDC_MINT), owner, TOKEN_PROGRAM_ID)
-    const outputAccount = associatedTokenAddress(new PublicKey(variant.mint), owner, tokenProgram)
-    const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint: variant.mint, amount: inputAmountRaw, slippageBps: "50", txVersion: "V0" })
-    const quote = await fetchJson(`${RAYDIUM_BASE}/compute/swap-base-in?${params}`)
-    if (!quote.success || !quote.data) throw new Error("Raydium quote expired")
-    const built = await fetchJson(`${RAYDIUM_BASE}/transaction/swap-base-in`, {
+    const inputAccount = associatedTokenAddress(USDC_MINT, owner, TOKEN_PROGRAM_ID)
+    const outputAccount = associatedTokenAddress(variant.mint, owner, tokenProgram)
+    const rawQuote = await getQuote(variant, inputAmountRaw, fee.wallet, { timeoutMs: 7_000 })
+    const quote = validateRaydiumQuote(rawQuote, variant, inputAmountRaw)
+    const built = await fetchProviderJson(`${RAYDIUM_BASE}/transaction/swap-base-in`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wallet: walletAddress, swapResponse: quote, txVersion: "V0", computeUnitPriceMicroLamports: "200000", wrapSol: false, unwrapSol: false, inputAccount, outputAccount, ...(getFeeReceiver() ? { referrerWallet: getFeeReceiver() } : {}) }),
-    }, 7_000)
-    const transactions = built.data ?? built.transactions ?? []
-    const serializedTransactions = transactions.map((item) => item.transaction ?? item).filter((item) => typeof item === "string")
+      body: JSON.stringify({
+        wallet: walletAddress, swapResponse: rawQuote, txVersion: "V0", computeUnitPriceMicroLamports: priorityFee(),
+        wrapSol: false, unwrapSol: false, inputAccount, outputAccount,
+      }),
+    }, { provider: "raydium", timeoutMs: 7_000, totalTimeoutMs: 9_000 })
+    if (built.success === false) throw new Error(built.msg ?? "Raydium could not build the transaction")
+    const transactions = Array.isArray(built.data) ? built.data : built.data ? [built.data] : Array.isArray(built.transactions) ? built.transactions : []
+    const serializedTransactions = transactions.map((item) => item?.transaction ?? item).filter((item) => typeof item === "string" && item)
     if (!serializedTransactions.length) throw new Error("Raydium did not return a signable transaction")
-    return { serializedTransactions, executionMode: "rpc_send", providerContext: {} }
+    return { serializedTransactions, executionMode: "rpc_send", outputAmountRaw: quote.outputAmount, minOutputRaw: quote.minimumOutput, providerContext: { upstream: "raydium", quoteId: rawQuote.id ?? null } }
   },
 }

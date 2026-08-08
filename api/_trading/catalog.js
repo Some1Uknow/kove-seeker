@@ -11,7 +11,14 @@ const variantCache = globalThis.__koveVariantCache ?? new Map()
 globalThis.__koveVariantCache = variantCache
 const pendingVariants = globalThis.__kovePendingVariants ?? new Map()
 globalThis.__kovePendingVariants = pendingVariants
+const mintMetadataCache = globalThis.__koveMintMetadataCache ?? new Map()
+globalThis.__koveMintMetadataCache = mintMetadataCache
 const VARIANT_TTL_MS = 60_000
+const VARIANT_QUERY = "?variantsMode=all&primaryVariantStrategy=execution_quality"
+const TOKEN_PROGRAM_OWNERS = new Map([
+  ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "spl-token"],
+  ["TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "token-2022"],
+])
 
 function nullableNumber(value) {
   if (value == null || value === "") return null
@@ -19,7 +26,7 @@ function nullableNumber(value) {
   return Number.isFinite(numeric) ? numeric : null
 }
 
-function collectVariants(row) {
+function collectVariants(row, { allowMissingDecimals = false } = {}) {
   const candidates = [
     ...(Array.isArray(row.variants) ? row.variants : []),
     ...(Array.isArray(row.variantGroups?.tokenizedEquity) ? row.variantGroups.tokenizedEquity : []),
@@ -28,19 +35,62 @@ function collectVariants(row) {
   const unique = new Map()
   for (const variant of candidates) {
     if (!variant?.mint || unique.has(variant.mint)) continue
+    const tokenProgram = variant.tokenProgram === "spl-token" ? "spl-token" : variant.tokenProgram === "token-2022" ? "token-2022" : null
+    const decimals = Number(variant.market?.decimals ?? variant.decimals)
+    // Mint program and decimals determine raw units and token-account
+    // derivation. Unknown metadata is not safely defaultable.
+    const validDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
+    if (!validDecimals && !allowMissingDecimals) continue
     const issuer = resolveIssuer(variant, row)
     unique.set(variant.mint, {
       id: variant.variantId ?? `${row.assetId}:${issuer.issuer}:${variant.mint}`,
       ...issuer,
       symbol: variant.symbol ?? variant.label ?? row.symbol,
       mint: variant.mint,
-      decimals: Number(variant.market?.decimals ?? variant.decimals ?? 8),
+      decimals: validDecimals ? decimals : null,
       multiplier: String(variant.multiplier ?? variant.uiAmountMultiplier ?? 1),
-      tokenProgram: variant.tokenProgram === "spl-token" ? "spl-token" : "token-2022",
+      tokenProgram,
       stockVariantTier: variant.stockVariantTier,
     })
   }
-  return [...unique.values()]
+  // Provider ordering is a ranking, not identity. Keep the catalog order
+  // deterministic so a primary-variant change cannot reshuffle the quote
+  // fan-out or make the UI appear to switch assets between refreshes.
+  return [...unique.values()].sort((a, b) => {
+    // Keep the established issuer presentation order while making ordering
+    // independent of the upstream variant ranking.
+    const issuerRank = (value) => value === "xstocks" ? 0 : value === "ondo" ? 1 : 2
+    return issuerRank(a.issuer) - issuerRank(b.issuer) || a.id.localeCompare(b.id) || a.mint.localeCompare(b.mint)
+  })
+}
+
+async function verifyVariantMetadata(variants) {
+  const mints = [...new Set(variants.map((variant) => variant.mint))]
+  const missing = mints.filter((mint) => mintMetadataCache.get(mint)?.expiresAt <= Date.now() || !mintMetadataCache.has(mint))
+  if (missing.length) {
+    if (!process.env.SOLANA_RPC_URL) throw new Error("SOLANA_RPC_URL is required to verify token program ownership")
+    const body = await fetch(process.env.SOLANA_RPC_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(5_000),
+      body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "getMultipleAccounts", params: [missing, { encoding: "jsonParsed", commitment: "confirmed" }] }),
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok || payload.error) throw new Error(payload.error?.message ?? `Solana RPC returned ${response.status}`)
+      return payload
+    })
+    const accounts = body.result?.value
+    if (!Array.isArray(accounts) || accounts.length !== missing.length) throw new Error("Solana RPC returned incomplete mint metadata")
+    for (let index = 0; index < missing.length; index += 1) {
+      const account = accounts[index]
+      const tokenProgram = TOKEN_PROGRAM_OWNERS.get(account?.owner) ?? null
+      const decimals = Number(account?.data?.parsed?.info?.decimals)
+      const value = tokenProgram && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? { tokenProgram, decimals } : null
+      mintMetadataCache.set(missing[index], { value, expiresAt: Date.now() + 10 * 60_000 })
+    }
+  }
+  return variants.flatMap((variant) => {
+    const verified = mintMetadataCache.get(variant.mint)?.value
+    return verified ? [{ ...variant, ...verified }] : []
+  })
 }
 
 function normalizeResponse(payload) {
@@ -79,16 +129,25 @@ async function hydrateLiveVariants(stockOrAssetId) {
   let pending = pendingVariants.get(assetId)
   if (!pending) {
     pending = (async () => {
-      const response = await fetch(`${TOKENS_BASE_URL}/assets/${encodeURIComponent(assetId)}/variants`, {
+      const response = await fetch(`${TOKENS_BASE_URL}/assets/${encodeURIComponent(assetId)}/variants${VARIANT_QUERY}`, {
         headers: { "x-api-key": process.env.TOKENS_API_KEY },
         signal: AbortSignal.timeout(3_000),
       })
       if (!response.ok) throw new Error(`Tokens variants returned ${response.status}`)
       const payload = await response.json()
       const rawVariants = Array.isArray(payload.variants) ? payload.variants : []
-      const variants = collectVariants({ assetId, symbol: fallbackStock?.ticker, variants: rawVariants })
-      if (!variants.length) throw new Error(`Tokens returned no variants for ${assetId}`)
-      const primary = rawVariants[0] ?? {}
+      const fetchedVariants = collectVariants({ assetId, symbol: fallbackStock?.ticker, variants: rawVariants }, { allowMissingDecimals: true })
+      // Never replace a known catalog variant with a provider response that
+      // only contains the current primary. The catalog snapshot is the source
+      // of truth for the asset universe; hydration may only add identities.
+      const variants = collectVariants({
+        assetId,
+        symbol: fallbackStock?.ticker,
+        variants: [...(fallbackStock?.variants ?? []), ...fetchedVariants],
+      }, { allowMissingDecimals: true })
+      const verifiedVariants = await verifyVariantMetadata(variants)
+      if (!verifiedVariants.length) throw new Error(`Tokens returned no verifiable variants for ${assetId}`)
+      const primary = rawVariants.find((variant) => variant.mint === fallbackStock?.variants?.[0]?.mint) ?? rawVariants[0] ?? {}
       const ticker = fallbackStock?.ticker ?? canonicalTicker(primary.symbol, assetId)
       const market = primary.market ?? {}
       const stock = {
@@ -96,12 +155,14 @@ async function hydrateLiveVariants(stockOrAssetId) {
         ticker,
         name: fallbackStock?.name ?? canonicalName(primary.name, ticker),
         logoUrl: fallbackStock?.logoUrl ?? market.logoURI ?? market.logoUri ?? null,
-        price: Number(market.price ?? fallbackStock?.price ?? 0),
+        // Price belongs to the asset snapshot, not whichever issuer the
+        // provider happened to rank first in this response.
+        price: Number(fallbackStock?.price ?? market.price ?? 0),
         change24h: nullableNumber(market.priceChange24hPercent ?? fallbackStock?.change24h),
         sparkline: fallbackStock?.sparkline ?? [],
-        variants,
+        variants: verifiedVariants,
       }
-      variantCache.set(assetId, { stock, variants, expiresAt: Date.now() + VARIANT_TTL_MS })
+      variantCache.set(assetId, { stock, variants: verifiedVariants, expiresAt: Date.now() + VARIANT_TTL_MS })
       return stock
     })()
     pendingVariants.set(assetId, pending)
@@ -109,9 +170,6 @@ async function hydrateLiveVariants(stockOrAssetId) {
 
   try {
     return await pending
-  } catch {
-    // Keep the catalog's primary variant usable if live variant expansion fails.
-    return fallbackStock
   } finally {
     if (pendingVariants.get(assetId) === pending) pendingVariants.delete(assetId)
   }
@@ -176,10 +234,36 @@ export async function getCatalog({ force = false } = {}) {
 export async function findStock(assetId) {
   if (process.env.TOKENS_API_KEY) {
     const cachedCatalogStock = cache.value?.mode === "live" ? cache.value.stocks.find((item) => item.assetId === assetId) ?? null : null
-    const liveStock = await hydrateLiveVariants(cachedCatalogStock ?? assetId)
-    if (liveStock) return { stock: liveStock, mode: "live", reason: "live" }
+    try {
+      const liveStock = await hydrateLiveVariants(cachedCatalogStock ?? assetId)
+      if (liveStock) return { stock: liveStock, mode: "live", reason: "live" }
+    } catch (error) {
+      console.error("live variant verification error", error)
+      const catalog = await getCatalog()
+      const knownStock = catalog.stocks.find((item) => item.assetId === assetId) ?? null
+      if (!knownStock) return { stock: null, mode: catalog.mode, reason: catalog.reason }
+      return { stock: null, mode: "unavailable", reason: "variant-verification-failed" }
+    }
   }
   const catalog = await getCatalog()
   const stock = catalog.stocks.find((item) => item.assetId === assetId) ?? null
-  return { stock: stock && catalog.mode === "live" ? await hydrateLiveVariants(stock) : stock, mode: catalog.mode, reason: catalog.reason }
+  if (!stock || catalog.mode !== "live") return { stock, mode: catalog.mode, reason: catalog.reason }
+  try {
+    return { stock: await hydrateLiveVariants(stock), mode: "live", reason: "live" }
+  } catch (error) {
+    console.error("live variant verification error", error)
+    return { stock: null, mode: "unavailable", reason: "variant-verification-failed" }
+  }
+}
+
+// Test seam for refresh/primary-variant regression coverage. Production state
+// remains process-local and can be safely discarded between serverless turns.
+export function __resetCatalogCaches({ keepCatalog = false } = {}) {
+  if (!keepCatalog) {
+    cache.value = null
+    cache.expiresAt = 0
+  }
+  variantCache.clear()
+  pendingVariants.clear()
+  mintMetadataCache.clear()
 }

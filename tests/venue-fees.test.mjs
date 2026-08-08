@@ -5,13 +5,14 @@ import { jupiterVenue } from "../api/_trading/venues/jupiter.js"
 import { orcaVenue } from "../api/_trading/venues/orca.js"
 import { raydiumVenue } from "../api/_trading/venues/raydium.js"
 import { normalizeCandidate } from "../api/_trading/normalize.js"
+import { __resetProviderHttpState } from "../api/_trading/venues/http.js"
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 const SOL = "So11111111111111111111111111111111111111112"
-const FEE_WALLET = "FeeWallet111111111111111111111111111111111"
+const FEE_WALLET = SOL
 
 function jsonOk(body) {
-  return { ok: true, json: async () => body }
+  return { ok: true, status: 200, headers: { get: () => null }, json: async () => body }
 }
 
 async function withEnv(key, value, fn) {
@@ -30,6 +31,7 @@ async function withFetch(stub, fn) {
   const original = globalThis.fetch
   globalThis.fetch = stub
   try {
+    __resetProviderHttpState()
     return await fn()
   } finally {
     globalThis.fetch = original
@@ -41,29 +43,32 @@ const stock = { assetId: "apple", ticker: "AAPL", name: "Apple", price: 214, cha
 
 const jupiterQuoteStub = () => async (url) => {
   capturedUrl = String(url)
-  return jsonOk({ outAmount: "1000", otherAmountThreshold: "999", priceImpactPct: "0.1" })
+  if (capturedUrl.includes("dexes=Whirlpool")) return jsonOk({ inputMint: USDC, outputMint: variant.mint, inAmount: "500000000", outAmount: "1000", otherAmountThreshold: "999", priceImpactPct: "0.1", routePlan: [{ swapInfo: { label: "Whirlpool" }, percent: 100 }] })
+  return jsonOk({ inputMint: USDC, outputMint: variant.mint, inAmount: "500000000", outAmount: "1000", otherAmountThreshold: "999", priceImpact: 0.1, router: "metis", requestId: "request-1", feeBps: 10 })
 }
 
 let capturedUrl = ""
+let capturedComputeUrl = ""
 let capturedBody = null
 
 function raydiumStub(url, init) {
   if (String(url).includes("/compute/")) {
-    return jsonOk({ success: true, data: { outputAmount: "1000", otherAmountThreshold: "999", minOutputAmount: "998", priceImpactPct: "0.1" } })
+    capturedComputeUrl = String(url)
+    return jsonOk({ success: true, data: { inputMint: USDC, outputMint: variant.mint, inputAmount: "500000000", outputAmount: "1000", otherAmountThreshold: "999", minOutputAmount: "998", priceImpactPct: "0.1" } })
   }
   capturedBody = JSON.parse(init.body)
   return jsonOk({ data: [{ transaction: "c29tZS10eA==" }] })
 }
 
-test("jupiter quote includes the 15 bps fee, receiver, and required USDC fee mint", async () => {
+test("Jupiter V2 does not send unsupported 15 bps referral parameters", async () => {
   await withEnv("KOVE_FEE_RECEIVER", FEE_WALLET, async () => {
     await withEnv("JUPITER_API_KEY", "key", async () => {
       capturedUrl = ""
       const stub = jupiterQuoteStub()
       await withFetch(stub, () => jupiterVenue.quote(stock, variant, "500000000"))
-      assert.ok(capturedUrl.includes("feeBps=15"), `expected feeBps=15 in ${capturedUrl}`)
-      assert.ok(capturedUrl.includes(`feeReceiver=${FEE_WALLET}`), `expected feeReceiver in ${capturedUrl}`)
-      assert.ok(capturedUrl.includes(`feeMint=${USDC}`), `expected feeMint in ${capturedUrl}`)
+      assert.ok(!capturedUrl.includes("feeBps"), `expected no request feeBps in ${capturedUrl}`)
+      assert.ok(!capturedUrl.includes("feeReceiver"), `expected no feeReceiver in ${capturedUrl}`)
+      assert.ok(!capturedUrl.includes("feeMint"), `expected no request feeMint in ${capturedUrl}`)
     })
   })
 })
@@ -79,23 +84,26 @@ test("jupiter quote omits fee params when no fee wallet is configured", async ()
   })
 })
 
-test("orca quote includes feeBps and feeReceiver when configured", async () => {
+test("Orca quote uses V1 platformFeeBps and Token-2022-compatible instructions", async () => {
   await withEnv("KOVE_FEE_RECEIVER", FEE_WALLET, async () => {
     await withEnv("JUPITER_API_KEY", "key", async () => {
       capturedUrl = ""
       const stub = jupiterQuoteStub()
       await withFetch(stub, () => orcaVenue.quote(stock, variant, "500000000"))
-      assert.ok(capturedUrl.includes("feeBps=15"), `expected feeBps=15 in ${capturedUrl}`)
-      assert.ok(capturedUrl.includes(`feeReceiver=${FEE_WALLET}`), `expected feeReceiver in ${capturedUrl}`)
+      assert.ok(capturedUrl.includes("platformFeeBps=15"), `expected platformFeeBps=15 in ${capturedUrl}`)
+      assert.ok(capturedUrl.includes("instructionVersion=V2"), `expected instructionVersion=V2 in ${capturedUrl}`)
+      assert.ok(!capturedUrl.includes("feeReceiver"), `expected no feeReceiver in ${capturedUrl}`)
     })
   })
 })
 
-test("raydium buildOrder sends referrerWallet when configured", async () => {
+test("Raydium does not claim the unsupported default 15 bps as a referral", async () => {
   await withEnv("KOVE_FEE_RECEIVER", FEE_WALLET, async () => {
     capturedBody = null
+    capturedComputeUrl = ""
     await withFetch(raydiumStub, () => raydiumVenue.buildOrder(variant, "500000000", SOL))
-    assert.equal(capturedBody.referrerWallet, FEE_WALLET)
+    assert.equal(new URL(capturedComputeUrl).searchParams.get("referrer"), null)
+    assert.equal(capturedBody.referrerWallet, undefined)
   })
 })
 

@@ -366,7 +366,7 @@ const venueLogos: Record<string, ReturnType<typeof require>> = {
 
 function RouteRow({ candidate, best, flash }: { candidate: QuoteCandidate; best: boolean; flash?: "up" | "down" }) {
   const logo = venueLogos[candidate.venue]
-  return <View style={[styles.routeRow, best && styles.routeRowSelected, flash === "up" && styles.routeFlashUp, flash === "down" && styles.routeFlashDown]} accessibilityRole="text"><View style={styles.routeRank}><Text style={styles.routeRankText}>{best ? "1" : "·"}</Text></View>{logo ? <Image source={logo} style={styles.venueLogo} accessibilityLabel={`${candidate.venueLabel} logo`} /> : <View style={styles.venueFallback}><Text style={styles.venueFallbackText}>{candidate.venueLabel.slice(0, 1)}</Text></View>}<View style={styles.routeCopy}><View style={styles.routeTitleLine}><Text style={styles.routeTitle}>{candidate.venueLabel}</Text>{best && <Text style={styles.bestBadge}>BEST</Text>}</View><Text style={styles.routeMeta}>{candidate.symbol} · {candidate.routeLabel}</Text></View><View style={styles.routeNumbers}><Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text><Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text></View></View>
+  return <View style={[styles.routeRow, best && styles.routeRowSelected, flash === "up" && styles.routeFlashUp, flash === "down" && styles.routeFlashDown]} accessibilityRole="text"><View style={styles.routeRank}><Text style={styles.routeRankText}>{best ? "1" : "·"}</Text></View>{logo ? <Image source={logo} style={styles.venueLogo} accessibilityLabel={`${candidate.venueLabel} logo`} /> : <View style={styles.venueFallback}><Text style={styles.venueFallbackText}>{candidate.venueLabel.slice(0, 1)}</Text></View>}<View style={styles.routeCopy}><View style={styles.routeTitleLine}><Text style={styles.routeTitle}>{candidate.venueLabel}</Text>{best && <Text style={styles.bestBadge}>BEST</Text>}</View><Text style={styles.routeMeta}>{candidate.issuerLabel} · {candidate.symbol} · {shortAddress(candidate.outputMint)}</Text><Text style={styles.routeMeta} numberOfLines={1}>{candidate.routeLabel}</Text></View><View style={styles.routeNumbers}><Text style={styles.routeOutput}>{Number(candidate.scaledOutput).toFixed(5)}</Text><Text style={styles.routeMeta}>{money(candidate.effectivePriceUsd)} / share</Text></View></View>
 }
 
 function UnavailableRouteRow({ route }: { route: RouteStatus }) {
@@ -387,20 +387,24 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   const [understoodTokenized, setUnderstoodTokenized] = useState(false)
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null)
   const [nowMs, setNowMs] = useState(Date.now())
+  const [refreshEpoch, setRefreshEpoch] = useState(0)
   const [flashes, setFlashes] = useState<Record<string, "up" | "down">>({})
   const previousOutputs = useRef<Record<string, number>>({})
   const submittedRef = useRef<string | null>(null)
   const idempotencyRef = useRef<string | null>(null)
+  const winnerIdRef = useRef<string | null>(null)
   const refreshingRef = useRef(false)
   const eligible = notUsPerson && understoodTokenized
   const countryValid = /^[A-Z]{2}$/.test(countryCode)
   const numericAmount = Number(amount)
   const quoteExpiresAt = quote ? Date.parse(quote.expiresAt) : 0
   const quoteExpired = Boolean(quote && nowMs >= quoteExpiresAt)
+  const refreshAfterMs = quote ? Math.min(30_000, Math.max(3_000, Number(quote.refreshAfterMs) || 3_000)) : 3_000
   const selected = quote?.winnerId ? quote.candidates.find((candidate) => candidate.id === quote.winnerId) ?? null : null
   const unavailableRoutes = routeStatuses.filter((route) => route.status === "unavailable")
   const issuerCount = new Set(routeStatuses.map((route) => route.variantId)).size
   const venueCount = new Set(routeStatuses.map((route) => route.venue)).size
+  const upstreamCount = new Set(routeStatuses.map((route) => route.upstream ?? route.venue)).size
 
   useEffect(() => {
     if (!visible) return
@@ -410,18 +414,20 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     setStage("buy")
     setError(null)
     setCompletedOrder(null)
+    setRefreshEpoch(0)
     setFlashes({})
     previousOutputs.current = {}
     submittedRef.current = null
     idempotencyRef.current = null
+    winnerIdRef.current = null
     AsyncStorage.getItem("kove_country_code").then((saved) => saved && setCountryCode(saved)).catch(() => {})
   }, [visible, stock.assetId])
 
   useEffect(() => {
-    if (stage !== "review" && stage !== "signing") return
+    if (!visible || !quote) return
     const interval = setInterval(() => setNowMs(Date.now()), 1000)
     return () => clearInterval(interval)
-  }, [stage])
+  }, [quote, visible])
 
   const fetchQuotes = useCallback(async () => {
     if (refreshingRef.current || !Number.isFinite(numericAmount) || numericAmount < 1 || numericAmount > 100_000) return
@@ -429,7 +435,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     setLoading(true)
     setError(null)
     try {
-      const next = await getQuotes(stock, numericAmount.toFixed(2), address)
+      const next = await getQuotes(stock, numericAmount.toFixed(2), address, winnerIdRef.current)
       setRouteStatuses(next.routeStatuses ?? [])
       if (next.mode !== "live" || !next.candidates.length || !next.winnerId) throw new Error("No live executable route is available")
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
@@ -441,6 +447,7 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
         previousOutputs.current[candidate.id] = current
       }
       setFlashes(nextFlashes)
+      winnerIdRef.current = next.winnerId
       setQuote(next)
       setNowMs(Date.now())
       if (Object.keys(nextFlashes).length) setTimeout(() => setFlashes({}), 380)
@@ -450,6 +457,9 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
     } finally {
       refreshingRef.current = false
       setLoading(false)
+      // A failed refresh intentionally retains the previous complete quote.
+      // Advance a separate dependency so its next retry is still scheduled.
+      setRefreshEpoch((value) => value + 1)
     }
   }, [address, numericAmount, stock])
 
@@ -465,10 +475,10 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
   }, [fetchQuotes, numericAmount, stage, visible])
 
   useEffect(() => {
-    if (!visible || stage !== "buy" || !quote) return
-    const interval = setInterval(() => void fetchQuotes(), 3_000)
-    return () => clearInterval(interval)
-  }, [fetchQuotes, quote, stage, visible])
+    if (!visible || stage !== "buy" || !Number.isFinite(numericAmount) || numericAmount < 1 || numericAmount > 100_000) return
+    const timer = setTimeout(() => void fetchQuotes(), quote ? refreshAfterMs : 3_000)
+    return () => clearTimeout(timer)
+  }, [fetchQuotes, numericAmount, quote, refreshAfterMs, refreshEpoch, stage, visible])
 
   const execute = useCallback(async () => {
     if (!selected || !quote) return
@@ -510,16 +520,16 @@ function BuySheet({ stock, visible, onClose, onOrderComplete }: { stock: Stock; 
 
   return <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} navigationBarTranslucent={false} onRequestClose={onClose}><SafeAreaView style={styles.buyPage} edges={["top", "bottom"]}><View style={styles.buyHeader}><Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={stage === "buy" ? onClose : () => setStage(stage === "review" ? "buy" : "review")} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.backButton}>‹</Text></Pressable><Text style={styles.buyHeaderTitle}>{stage === "success" ? "Order placed" : stage === "review" || stage === "signing" ? "Review order" : `Buy ${stock.ticker}`}</Text><Pressable style={({ pressed }) => [styles.modalIconButton, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"><Text style={styles.closeButton}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}><ScrollView contentContainerStyle={styles.buyContent} keyboardShouldPersistTaps="handled">
     {stage === "buy" && <>
-      <View style={styles.buyStockIdentity}><StockMark stock={stock} size={48} /><View style={styles.buyIdentityCopy}><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{routeStatuses.length ? `${issuerCount} issuers · ${venueCount} venues checked` : "Every live issuer and venue is checked"}</Text></View></View>
+      <View style={styles.buyStockIdentity}><StockMark stock={stock} size={48} /><View style={styles.buyIdentityCopy}><Text style={styles.buyStockName}>{stock.name}</Text><Text style={styles.stockName}>{routeStatuses.length ? `${issuerCount} issuers · ${venueCount} route adapters · ${upstreamCount} upstreams` : "Every live issuer and route is checked"}</Text></View></View>
       <View style={styles.amountCard}><Text style={styles.mutedLabel}>You pay</Text><View style={styles.amountLine}><Text style={styles.currencySign}>$</Text><TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} selectTextOnFocus placeholder="0.00" placeholderTextColor={colors.muted} accessibilityLabel="USDC amount" /><Text style={styles.usdcPill}>USDC</Text></View><Text style={styles.amountHint}>Minimum $1 · Maximum $100,000 · quotes refresh while this page is open</Text></View>
       {loading && <View style={styles.refreshRow}><ActivityIndicator size="small" color={colors.greenDeep} /><Text style={styles.updatingText}>Checking live routes…</Text></View>}
-      {quote && selected && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST LIVE ROUTE</Text><Text style={styles.bestSummaryValue}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.bestSummaryMeta}>for {money(numericAmount)} USDC · updates every 3 seconds</Text></View><Text style={styles.routeHeading}>Executable now</Text>{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} best={candidate.id === quote.winnerId} flash={flashes[candidate.id]} />)}</>}
+      {quote && selected && <><View style={styles.bestSummary}><Text style={styles.bestSummaryLabel}>BEST COMPLETE COMPARISON</Text><Text style={styles.bestSummaryValue}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.bestSummaryMeta}>for {money(numericAmount)} USDC · {quoteExpired ? "refresh required" : `updates every ${Math.ceil(refreshAfterMs / 1_000)} seconds`}</Text></View><Text style={styles.routeHeading}>Current route estimates</Text>{quote.candidates.map((candidate) => <RouteRow key={candidate.id} candidate={candidate} best={candidate.id === quote.winnerId} flash={flashes[candidate.id]} />)}</>}
       {unavailableRoutes.length > 0 && <><Text style={styles.unavailableHeading}>Unavailable right now</Text><View style={styles.unavailableRoutes}>{unavailableRoutes.map((route) => <UnavailableRouteRow key={`${route.variantId}:${route.venue}`} route={route} />)}</View></>}
-      {quote && selected && <Pressable style={styles.primaryButton} onPress={() => { setNowMs(Date.now()); setStage("review") }} accessibilityRole="button"><Text style={styles.primaryButtonText}>Review order</Text></Pressable>}
+      {quote && selected && <Pressable style={[styles.primaryButton, quoteExpired && styles.buttonDisabled]} onPress={() => { setNowMs(Date.now()); setStage("review") }} disabled={quoteExpired} accessibilityRole="button" accessibilityLabel="Review order" accessibilityState={{ disabled: quoteExpired }}><Text style={styles.primaryButtonText}>{quoteExpired ? "Waiting for complete refresh" : "Review order"}</Text></Pressable>}
       {!loading && !quote && !error && Number.isFinite(numericAmount) && numericAmount >= 1 && <Text style={styles.warningText}>Waiting for a live quote…</Text>}
       {error && <Text style={styles.errorBanner}>{error}</Text>}
     </>}
-    {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>Calculated by the live transaction</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Kove fee</Text><Text style={styles.reviewValue}>{selected.feeBps ? `${(selected.feeBps / 100).toFixed(2)}%` : "—"}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote validity</Text><Text style={[styles.reviewValue, quoteExpired && { color: colors.red }]}>{quoteExpired ? "Expired" : `${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s remaining`}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Trading is available only where the launch allowlist permits it. Your answers are recorded with this order.</Text><TextInput value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase())} autoCapitalize="characters" maxLength={2} style={styles.countryInput} placeholder="Country code" placeholderTextColor={colors.muted} accessibilityLabel="Two-letter country code" /><View style={styles.switchRow}><Text style={styles.switchCopy}>I confirm I am eligible to trade from this country.</Text><Switch value={notUsPerson} onValueChange={setNotUsPerson} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I confirm I am eligible to trade from this country" /></View><View style={styles.switchRow}><Text style={styles.switchCopy}>I understand this is tokenized stock exposure, not the underlying share.</Text><Switch value={understoodTokenized} onValueChange={setUnderstoodTokenized} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I understand tokenized stock exposure" /></View></View><Pressable style={[styles.primaryButton, (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled]} onPress={() => void execute()} disabled={loading || quoteExpired || !eligible || !countryValid} accessibilityRole="button"><Text style={styles.primaryButtonText}>{loading ? "Preparing wallet…" : quoteExpired ? "Quote expired" : !countryValid ? "Enter country code" : "Sign & pay"}</Text></Pressable>{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
+    {(stage === "review" || stage === "signing") && selected && <><View style={styles.reviewHero}><Text style={styles.reviewTicker}>{selected.symbol}</Text><Text style={styles.reviewShares}>{Number(selected.scaledOutput).toFixed(5)} shares</Text><Text style={styles.reviewSub}>{selected.issuerLabel} via {selected.venueLabel}</Text></View><View style={styles.reviewCard}><View style={styles.reviewRow}><Text style={styles.reviewLabel}>You pay</Text><Text style={styles.reviewValue}>{money(amount)} USDC</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Token mint</Text><Text style={styles.reviewValue}>{shortAddress(selected.outputMint)}</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Effective price</Text><Text style={styles.reviewValue}>{money(selected.effectivePriceUsd)} / share</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Price impact</Text><Text style={styles.reviewValue}>{(selected.priceImpactBps / 100).toFixed(2)}%</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Network fee</Text><Text style={styles.reviewValue}>Calculated by the live transaction</Text></View><View style={styles.reviewRow}><Text style={styles.reviewLabel}>Kove fee</Text><Text style={styles.reviewValue}>{selected.feeBps ? `${(selected.feeBps / 100).toFixed(2)}%` : "—"}</Text></View><View style={[styles.reviewRow, { borderBottomWidth: 0 }]}><Text style={styles.reviewLabel}>Quote validity</Text><Text style={[styles.reviewValue, quoteExpired && { color: colors.red }]}>{quoteExpired ? "Expired" : `${Math.max(0, Math.ceil((quoteExpiresAt - nowMs) / 1000))}s remaining`}</Text></View></View><View style={styles.eligibilityCard}><Text style={styles.eligibilityTitle}>Eligibility confirmation</Text><Text style={styles.eligibilityCopy}>Trading is available only where the launch allowlist permits it. Your answers are recorded with this order.</Text><TextInput value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase())} autoCapitalize="characters" maxLength={2} style={styles.countryInput} placeholder="Country code" placeholderTextColor={colors.muted} accessibilityLabel="Two-letter country code" /><View style={styles.switchRow}><Text style={styles.switchCopy}>I confirm I am eligible to trade from this country.</Text><Switch value={notUsPerson} onValueChange={setNotUsPerson} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I confirm I am eligible to trade from this country" /></View><View style={styles.switchRow}><Text style={styles.switchCopy}>I understand this is tokenized stock exposure, not the underlying share.</Text><Switch value={understoodTokenized} onValueChange={setUnderstoodTokenized} trackColor={{ true: colors.greenDeep }} accessibilityLabel="I understand tokenized stock exposure" /></View></View><Pressable style={[styles.primaryButton, (loading || quoteExpired || !eligible || !countryValid) && styles.buttonDisabled]} onPress={() => void execute()} disabled={loading || quoteExpired || !eligible || !countryValid} accessibilityRole="button"><Text style={styles.primaryButtonText}>{loading ? "Preparing wallet…" : quoteExpired ? "Quote expired" : !countryValid ? "Enter country code" : "Sign & pay"}</Text></Pressable>{error && <Text style={styles.errorBanner}>{error}</Text>}</>}
     {stage === "success" && <View style={styles.successState}><View style={styles.successIcon}><Text style={styles.successIconText}>✓</Text></View><Text style={styles.successTitle}>Order submitted</Text><Text style={styles.successCopy}>Your live order is in Profile. Confirmed token balances will appear in Holdings.</Text>{completedOrder?.signature && /^[1-9A-HJ-NP-Za-km-z]{32,100}$/.test(completedOrder.signature) && <Pressable style={styles.solscanLink} onPress={() => void Linking.openURL(`https://solscan.io/tx/${completedOrder.signature}`).catch(() => {})} accessibilityRole="link"><Text style={styles.solscanLinkText}>View transaction ↗</Text></Pressable>}<Pressable style={styles.primaryButton} onPress={onClose} accessibilityRole="button"><Text style={styles.primaryButtonText}>Done</Text></Pressable></View>}
   </ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
 }

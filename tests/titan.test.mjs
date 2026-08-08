@@ -92,8 +92,10 @@ test("live quoteStock excludes Titan until it can build a signable order", async
 test("live quoteStock resolves a token-2022 multiplier once per variant before venue fan-out", async () => {
   const previousRpc = process.env.SOLANA_RPC_URL
   const previousJupiter = process.env.JUPITER_API_KEY
+  const previousJupiterRps = process.env.JUPITER_RATE_LIMIT_RPS
   process.env.SOLANA_RPC_URL = "https://rpc.test"
-  delete process.env.JUPITER_API_KEY
+  process.env.JUPITER_API_KEY = "test-key"
+  process.env.JUPITER_RATE_LIMIT_RPS = "150"
   const originalFetch = globalThis.fetch
   let rpcCalls = 0
   globalThis.fetch = async (url) => {
@@ -102,8 +104,9 @@ test("live quoteStock resolves a token-2022 multiplier once per variant before v
       rpcCalls += 1
       return jsonResponse(true, { result: { value: { amount: "100000000", decimals: 8, uiAmountString: "1" } } })
     }
-    if (href.includes("transaction-v1.raydium.io")) return jsonResponse(true, { success: true, data: { outputAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0" } })
-    if (href.includes("api.jup.ag")) return jsonResponse(true, { outAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0" })
+    if (href.includes("transaction-v1.raydium.io")) return jsonResponse(true, { success: true, data: { inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", outputMint: "UniqueMultiplierMint", inputAmount: "100000000", outputAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0" } })
+    if (href.includes("dexes=Whirlpool")) return jsonResponse(true, { inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", outputMint: "UniqueMultiplierMint", inAmount: "100000000", outAmount: "100000000", otherAmountThreshold: "99500000", priceImpactPct: "0", routePlan: [{ swapInfo: { label: "Whirlpool" }, percent: 100 }] })
+    if (href.includes("api.jup.ag")) return jsonResponse(true, { inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", outputMint: "UniqueMultiplierMint", inAmount: "100000000", outAmount: "100000000", otherAmountThreshold: "99500000", priceImpact: 0, router: "metis", requestId: "request-1" })
     throw new Error(`unexpected fetch: ${href}`)
   }
   try {
@@ -122,5 +125,7 @@ test("live quoteStock resolves a token-2022 multiplier once per variant before v
     else process.env.SOLANA_RPC_URL = previousRpc
     if (previousJupiter === undefined) delete process.env.JUPITER_API_KEY
     else process.env.JUPITER_API_KEY = previousJupiter
+    if (previousJupiterRps === undefined) delete process.env.JUPITER_RATE_LIMIT_RPS
+    else process.env.JUPITER_RATE_LIMIT_RPS = previousJupiterRps
   }
 })

@@ -29,6 +29,16 @@ test("falls back to unknown label when variant carries no issuer metadata", () =
   assert.deepEqual(resolveIssuer({ symbol: "NOPE", mint: "MintN" }, {}), { issuer: "unknown", issuerLabel: "Other" })
 })
 
+test("does not mislabel unrelated SpaceX products merely because their symbols end in X", () => {
+  assert.deepEqual(resolveIssuer({ symbol: "SPCX", issuer: "Backpack Securities", label: "Backpack Securities", mint: "Mint" }, {}), { issuer: "backpack securities", issuerLabel: "Backpack Securities" })
+  assert.deepEqual(resolveIssuer({ symbol: "TSPX", issuer: "RWA.xyz", label: "TSPX", mint: "Mint" }, {}), { issuer: "rwa.xyz", issuerLabel: "TSPX" })
+  assert.deepEqual(resolveIssuer({ symbol: "SPACEX", label: "PreStocks", mint: "Mint" }, {}), { issuer: "prestocks", issuerLabel: "PreStocks" })
+})
+
+test("issuer resolution is idempotent and preserves a normalized display label", () => {
+  assert.deepEqual(resolveIssuer({ symbol: "SPCX", issuer: "backpack securities", issuerLabel: "Backpack Securities", mint: "Mint" }, {}), { issuer: "backpack securities", issuerLabel: "Backpack Securities" })
+})
+
 test("registry rules are order-sensitive: most recently registered wins", () => {
   registerIssuer({ key: "first", label: "First", match: { symbolSuffix: "x" } })
   registerIssuer({ key: "second", label: "Second", match: { symbolSuffix: "x" } })

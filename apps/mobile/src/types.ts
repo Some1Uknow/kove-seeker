@@ -49,6 +49,15 @@ export type QuoteCandidate = {
   estimatedKoveFeeUsd?: number
   expiresAt: string
   executable: boolean
+  executionState?: "price_available" | "buildable" | "executable"
+  providerContext?: {
+    upstream?: string
+    router?: string | null
+    routeLabels?: string[]
+    providerFeeBps?: number | null
+    providerFeeMint?: string | null
+    [key: string]: unknown
+  }
 }
 
 export type RouteStatus = {
@@ -59,9 +68,11 @@ export type RouteStatus = {
   venue: string
   venueLabel: string
   status: "available" | "unavailable"
-  reasonCode: "timeout" | "rate_limited" | "market_closed" | "unsupported_token" | "no_route" | "provider_error" | "high_price_impact" | "not_executable" | "expired" | null
+  reasonCode: "timeout" | "rate_limited" | "market_closed" | "unsupported_token" | "unsupported_product" | "no_route" | "provider_error" | "high_price_impact" | "not_executable" | "expired" | null
   reason: string | null
   candidateId: string | null
+  upstream?: string
+  latencyMs?: number
 }
 
 export type QuoteResponse = {
@@ -71,8 +82,10 @@ export type QuoteResponse = {
   winnerId: string | null
   candidates: QuoteCandidate[]
   sourcesChecked: string[]
+  upstreamsChecked?: string[]
   routeStatuses: RouteStatus[]
   warnings: string[]
+  refreshAfterMs: number
   expiresAt: string
   mode: "live" | "fixture"
 }

@@ -1,13 +1,13 @@
 // Single source of truth for Kove's platform fee.
 //
-// The fee is charged on every swap. Change KOVE_FEE_BPS (or the default below)
-// in ONE place and every venue quote, order, and display updates with it.
+// This is the requested integrator fee. Each venue adapter must explicitly
+// reconcile it with that provider's contract and pass the actually applied
+// value into normalizeCandidate. Unsupported rates are applied/displayed as 0.
 //
 //   KOVE_FEE_BPS        — platform fee in basis points (default 15 = 0.15%)
 //   KOVE_FEE_RECEIVER   — Solana wallet that receives the fee. Required for
-//                         venues that support protocol-level fees (Jupiter,
-//                         Orca, Titan). When unset, fee params are omitted so
-//                         development/DEMO flows keep working fee-free.
+//                         venues that support protocol-level fees. When unset,
+//                         live fee parameters are omitted.
 
 export const DEFAULT_FEE_BPS = 15
 

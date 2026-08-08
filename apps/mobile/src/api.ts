@@ -128,10 +128,10 @@ export async function getStockDetail(stock: Stock): Promise<StockDetailData> {
   return result.detail
 }
 
-export async function getQuotes(stock: Stock, amount: string, walletAddress?: string | null): Promise<QuoteResponse> {
+export async function getQuotes(stock: Stock, amount: string, walletAddress?: string | null, incumbentCandidateId?: string | null): Promise<QuoteResponse> {
   return request<QuoteResponse>("/api/quotes", {
     method: "POST",
-    body: JSON.stringify({ assetId: stock.assetId, inputAmountUsdc: amount, walletAddress }),
+    body: JSON.stringify({ assetId: stock.assetId, inputAmountUsdc: amount, walletAddress, incumbentCandidateId }),
   })
 }
 

@@ -14,7 +14,10 @@ export const ISSUER_RULES = [
   {
     key: "xstocks",
     label: "xStocks",
-    match: { haystackIncludes: "xstock", symbolSuffix: "x" },
+    // A trailing X is common in unrelated products (SPCX, TSPX, SPACEX).
+    // Require provider-owned xStock identity instead of inferring an issuer
+    // from ticker punctuation.
+    match: { haystackIncludes: "xstock" },
   },
 ]
 
@@ -40,13 +43,13 @@ export function resolveIssuer(variant, _row = {}) {
   const symbol = String(variant.symbol ?? "").toLowerCase()
   const name = String(variant.name ?? "").toLowerCase()
   const mint = String(variant.mint ?? "").toLowerCase()
-  const haystack = `${variant.issuer ?? ""} ${variant.label ?? ""} ${variant.symbol ?? ""} ${variant.name ?? ""} ${variant.mint ?? ""}`.toLowerCase()
+  const haystack = `${variant.issuer ?? ""} ${variant.issuerLabel ?? ""} ${variant.label ?? ""} ${variant.symbol ?? ""} ${variant.name ?? ""} ${variant.mint ?? ""}`.toLowerCase()
 
   for (const rule of ISSUER_RULES) {
     if (matchesAny(rule, haystack, symbol, name, mint)) return { issuer: rule.key, issuerLabel: rule.label }
   }
 
   const fallbackKey = variant.issuer ?? variant.label ?? "unknown"
-  const fallbackLabel = variant.label ?? variant.issuer ?? "Other"
+  const fallbackLabel = variant.issuerLabel ?? variant.label ?? variant.issuer ?? "Other"
   return { issuer: String(fallbackKey).toLowerCase(), issuerLabel: String(fallbackLabel) }
 }

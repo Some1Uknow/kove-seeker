@@ -16,13 +16,18 @@ async function sendDirect(transactions) {
   let lastSignature = null
   for (const encoded of transactions) {
     lastSignature = await rpc("sendTransaction", [encoded, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 }])
+    let confirmed = false
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const status = await rpc("getSignatureStatuses", [[lastSignature], { searchTransactionHistory: true }])
       const value = status?.value?.[0]
       if (value?.err) throw new Error(`Transaction failed: ${JSON.stringify(value.err)}`)
-      if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") break
+      if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") {
+        confirmed = true
+        break
+      }
       await new Promise((resolve) => setTimeout(resolve, 750))
     }
+    if (!confirmed) throw new Error(`Transaction confirmation timed out: ${lastSignature}`)
   }
   return lastSignature
 }

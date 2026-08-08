@@ -1,7 +1,8 @@
 import { PublicKey } from "@solana/web3.js"
 import { requireWalletSession } from "./_auth.js"
 import { findStock } from "./_trading/catalog.js"
-import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder, quoteSingle } from "./_trading/providers.js"
+import { buildJupiterOrder, buildOrcaOrder, buildRaydiumOrder } from "./_trading/providers.js"
+import { exceedsOutputDeteriorationBps, scaleRawAmount } from "./_trading/normalize.js"
 import { rateLimit } from "./_trading/rate-limit.js"
 import { createStoredOrder, findIdempotencyOrderId, getQuoteSnapshot, getStoredOrder, listStoredOrders, recordIdempotency, storeEligibility, transactionMessageHash, updateStoredOrder } from "./_trading/store.js"
 
@@ -77,15 +78,18 @@ async function createOrder(request, response) {
       const confirmed = await updateStoredOrder(order.id, "confirmed", { signature: null })
       return response.status(200).json({ order: confirmed, serializedTransactions: [], executionMode: "fixture" })
     }
-    const fresh = await quoteSingle(stock, variant, candidate.venue, inputAmountRaw)
-    const deteriorationBps = ((Number(fresh.effectivePriceUsd) / Number(candidate.effectivePriceUsd)) - 1) * 10_000
-    if (deteriorationBps > 25) return response.status(409).json({ error: "Price moved by more than 0.25%. Review a fresh quote." })
     const builders = { jupiter: buildJupiterOrder, raydium: buildRaydiumOrder, orca: buildOrcaOrder }
     const builder = builders[candidate.venue]
     if (!builder) return response.status(400).json({ error: "Selected venue cannot build transactions" })
+    // Each provider builder now quotes exactly once and threads that same
+    // provider response into the transaction it returns. Validate the output
+    // attached to the actual signable transaction, not a throwaway preflight.
     const built = await builder(variant, inputAmountRaw, walletAddress)
+    if (!/^\d+$/.test(String(built.outputAmountRaw ?? "")) || BigInt(built.outputAmountRaw) <= 0n) throw new Error("Provider build did not include a valid output amount")
+    const builtScaledOutput = scaleRawAmount(built.outputAmountRaw, variant.decimals, variant.multiplier, 10)
+    if (exceedsOutputDeteriorationBps(candidate.outputAmountRaw, built.outputAmountRaw, 25)) return response.status(409).json({ error: "Price moved by more than 0.25%. Review a fresh quote." })
     const messageHashes = built.serializedTransactions.map(transactionMessageHash)
-    const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: fresh.scaledOutput, buildContext: { ...built.providerContext, executionMode: built.executionMode, messageHashes } })
+    const order = await createStoredOrder({ walletAddress, assetId: stock.assetId, ticker: stock.ticker, name: stock.name, variantId: variant.id, issuerLabel: variant.issuerLabel, symbol: variant.symbol, venue: candidate.venue, venueLabel: candidate.venueLabel, inputAmountUsdc: (Number(inputAmountRaw) / 1_000_000).toFixed(2), scaledOutput: builtScaledOutput, buildContext: { ...built.providerContext, executionMode: built.executionMode, quotedOutputAmountRaw: String(built.outputAmountRaw), minimumOutputAmountRaw: String(built.minOutputRaw ?? built.outputAmountRaw), messageHashes } })
     if (idempotencyKey) recordIdempotency(idempotencyKey, order.id)
     return response.status(200).json({ order, serializedTransactions: built.serializedTransactions, executionMode: built.executionMode })
   } catch (error) {
